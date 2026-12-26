@@ -1,0 +1,14 @@
+{
+  "name": "supernova-runtime",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test '../../tests/runtime/*.test.mjs'"
+  },
+  "dependencies": {
+    "linkedom": "0.18.15"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
