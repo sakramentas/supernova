@@ -1,0 +1,173 @@
+# The head unit, and how Supernova uses it
+
+The head unit (Volvo calls it IHU) is the computer behind the touch screen in the dashboard. This page is for contributors who have never worked with one: what it gives a program, what it expects in return, and which file of ours takes care of it.
+
+Few people can try things in a car, so this page says where a fact comes from:
+
+- **car**: seen in a car, by us or by the project that is named.
+- **not yet in a car**: the code is there and works in the simulator, but nobody has seen it in a car.
+- **simulator**: we know it only from `tools/simulator/simulate.py`.
+- Without a mark: our code relies on it, and the code does not say where it was seen.
+
+If you learn something in a car, please write it down where the code depends on it, and here.
+
+## At a glance
+
+| | |
+|---|---|
+| System | Windows Embedded Compact 7 ("Windows CE") on an ARM processor, unit software IHU 3.2 |
+| Screen | 768 × 1024 pixels, upright |
+| User interface | Qt 5.1 with QML |
+| Graphics | OpenGL ES 2 |
+| Our program | one file, `web.exe`: the host in `src/host`, with the engine and the player inside |
+
+There is no C runtime below us and no debugger. Functions of the unit are used in two ways:
+
+- **Imported**: `coredll.dll`, and the names in `src/host/qt.imports` from Qt. If one of them does not exist on a unit, the program does not start at all.
+- **Found by name while running**, with `system/library.h`: everything else. If something is missing, only that feature is missing, and the log says so. Use this way for anything new.
+
+`src/host/qt51.h` declares the parts of Qt that we use. There are no Qt headers and no `moc` in the build; the tables that `moc` would write are in `window/tile_window_meta.cpp`.
+
+## Files
+
+An app is a folder on one of the unit's drives, named after its number, for example `\HDD3\Qt\0x000000E3`:
+
+| Folder | Contents | An update of the app |
+|---|---|---|
+| `app` | what the package contained: `web.exe`, `qml\main.qml`, `tile.png`, ... | replaces it |
+| `data` | what the program has written: settings, cookies, logs | keeps it |
+
+Never write to `app`, and never expect that something in `data` is there. `host_program_dir`, `host_read_data` and `host_write_data` in `host.h` know both places. The same program serves many apps, one for each site app; `host_package_id` tells which one it is.
+
+A USB stick appears as a folder `\UH` with a number behind it. While the program runs it copies its logs there, because in a car there is no other way to see them: `Supernova.log` is this run and `Supernova-before.log` the one before (`system/run_log.h`).
+
+## From the tap on the tile to the first picture
+
+QtArbiter, the unit's program that installs and starts apps, runs `web.exe` as a "view process". Then, in `main.cpp`:
+
+1. `files_init` finds the two folders.
+2. The [crash guard](#the-crash-guard) decides whether to go on.
+3. Qt starts with the arguments of QtArbiter. They contain what Qt needs to talk to the unit's window system, so they must reach `QGuiApplication` unchanged. Windows CE leaves the name of the program out, and Qt expects it: `command_line_split` puts one in front.
+4. `hmi_connect` introduces the app to the HMI.
+5. `app_start` starts the engine on its own thread.
+6. `TileWindow` connects the signals, loads `main.qml` and asks for the place of the tile.
+7. `QGuiApplication::exec` runs until the unit closes the app.
+
+No code runs before `ihu_main`. In particular **constructors of global C++ objects are never called**, so there must not be any.
+
+## The tile
+
+The HMI decides where an app is seen. `window/hmi.h` has the messages, `window/tile_window.cpp` our side of them.
+
+| State | Number | Meaning |
+|---|---|---|
+| closed | 2 | the unit draws a small tile with the name and the picture that we gave it. We draw nothing |
+| open | 3 | the app has a part of the screen |
+| full screen | 4 | the app has nearly all of the screen |
+
+A change always goes like this:
+
+1. The HMI announces it: `notifyWillSetWidgetState`. We answer that we agree.
+2. The HMI moves the tile.
+3. The HMI says that it is done: `notifyDidSetWidgetState`. We ask for the new place, follow it and answer **at once**. Whoever waits for the next picture first leaves the unit's spinner on the screen.
+
+Things to know:
+
+- The first signal also comes for a mere swipe that changes nothing. So the app stays visible until the end is known.
+- The place may still move a little after the last signal. For six seconds we ask for it again, four times a second.
+- The name and the picture of the closed tile have to be cleared when the tile opens, or the unit draws them over the app.
+- If the window is shown but nothing has been drawn after two seconds, it is hidden and shown again.
+- Without an HMI the program takes the whole screen.
+
+### Sizes and the banner
+
+Never assume a size; use what `app_resize` says. These are the places in the **simulator**:
+
+| State | Place on the screen | Size |
+|---|---|---|
+| open | 8, 320 | 748 × 576 |
+| full screen | 10, 56 | 748 × 856 |
+
+At the top of the open tile the unit draws a **banner** and takes all touches in it. In the simulator it is 179 lines high. The unit tells its height (`free_y` in the layout), and `app_resize` passes it on. There is room for a title there, but not for anything to press.
+
+The banner is not to be confused with our own **toolbar**, the 64 lines with the address and the buttons below it. That belongs to the engine.
+
+### Touches
+
+`main.qml` has no picture, only one area of the size of the tile that passes touches on. A touch is pressed, moved, released, or taken away by the system. Only one finger is followed.
+
+## Drawing
+
+The Qt window is see-through and always as large as the screen. We draw over it with OpenGL, in the place of the tile only, right after Qt has painted its scene (the signal `afterRendering`):
+
+- `screen/screen.c` keeps the page as one texture and uploads only the lines that have changed.
+- `screen/video_layer.c` puts a video into the page: wherever the page has a certain, nearly black colour, the shader takes the video's picture instead. So the toolbar and the controls can lie on top of a video.
+
+Rules:
+
+- **OpenGL's state belongs to Qt.** Whatever you change has to be noted before and put back afterwards: `gl_state_save` and `gl_state_restore`. The simulator checks that.
+- **No OpenGL function that takes a `float` by value.** The unit's library expects floats in other registers than our compiler uses. Use the variants with pointers, such as `glUniform4fv`.
+- The next picture is made only when Qt has shown the last one. Otherwise a slow page would keep the GUI thread to itself, and nothing would ever be shown.
+
+The timer in `TileWindow` ticks every 10 ms. Every second tick does all the work: ask the app for a new picture, poll the log and the crash guard. In between there is only a look for the next picture of a video.
+
+## Threads
+
+Windows CE is a real-time system: the most important thread that has something to do runs, and all others wait until it sleeps. Threads of the same priority take turns. That has two consequences:
+
+- A busy thread stops everything that is less important than itself, in the unit's own programs too. So whoever is important must need little time.
+- Do not wait for a less important thread in a loop without a `Sleep`: it would never get its turn.
+
+Data goes from one thread to another through queues and through atomic values with one writer each. There are no locks.
+
+| Thread | Priority | Stack | Work |
+|---|---|---|---|
+| sound | 2 | 64 KB | feeds the loudspeaker every few milliseconds |
+| GUI | 3 (normal) | the system's | Qt, the HMI, drawing, asking the unit for a way to the network |
+| engine | 4, and 5 while a video plays | 1 MB | the pages and their scripts |
+| player | 4 | 512 KB | decodes videos |
+| network, name lookup | 4 | 256 KB | one request |
+
+The priorities are in `host.h`; smaller numbers are more important. Only the GUI thread may call Qt, OpenGL and the HMI. The engine is below it, because a heavy page must not slow down the unit's own screens.
+
+**The stack grows page by page, and only in order.** A function that jumps over a page ends the program. For our own C code the compiler takes care of that (`__chkstk` in `crt/compiler_helpers.c`). The engine was not built for Windows, so its thread goes through its stack page by page once at the start.
+
+## Memory
+
+The manifest of the package names 20480 KB as the memory of the app (`MemoryKB` in `tools/build/package.py`). Our code does not know what the unit does with this number.
+
+The program has limits of its own, so that a heavy page gets an error and does not use up the unit's memory: 32 MB for the scripts of a page, 4 MB for answers that are kept for later. Everything that allocates must be ready for a 0.
+
+## The loudspeaker
+
+`audio/loudspeaker.c` plays through `waveOut` in blocks. What has been heard so far is the clock for the pictures of a video (`audio.h`). If there is no loudspeaker, or a block does not end within three seconds, the clock goes on without sound, so that the video does not stand still. After five seconds of pause the loudspeaker is given back, because other programs may want it.
+
+## The crash guard
+
+By itself the unit starts only programs that a manifest names as a service, and ours names none. But the function "Start with car" of the Homebrew store can open any app after each start of the unit. An app that brings the unit down would then do so again and again.
+
+So `system/crash_guard.c` counts the starts within the first five minutes of the unit in `data\starts`. The count is deleted when the app has run for 30 seconds or was closed in good order. After three starts that did not get that far, the app stays away until the unit has run for five minutes: no Qt, no HMI, no drawing. The count belongs to one build of the program, so an update gets its own tries. While it stays away, it writes `held.log` (`Supernova-held.log` on the USB stick) and leaves the logs of the failed runs alone. Whoever opens the app later than that gets it as always.
+
+Please do not put anything in front of the crash guard in `main.cpp` that could fail.
+
+## Is the car being driven?
+
+While the car moves, videos must not show pictures. The unit tells whether functions are restricted, through the class `QVICIFHUInfo` of `QtVictoriaIF.dll` (`car/car.c`). The way to ask was learnt from SensusAuto.
+
+This is **not yet seen in a car** by us. As long as no message has come, the state is unknown, and unknown does not count as parked: a video without a message shows no pictures until a person confirms that the car is parked.
+
+## Trying things that nobody has tried
+
+Some functions may bring the program down on a real unit, and no test can tell. For these the player keeps a note in the data folder (`drive.txt` for the driving signal, `neon.txt` for the NEON instructions of the processor):
+
+| Content | Meaning |
+|---|---|
+| `1` | is being tried right now. If the next start finds this, the program did not survive it, and it is not tried again |
+| `2` | went well before |
+| `0` | the program was closed too early to know |
+
+NEON is such a case, because it is not certain that the unit's system keeps the upper half of the processor's vector registers when threads take turns. A short test finds out before a fast decoder is used. This too is **not yet seen in a car**.
+
+## Origins
+
+The window, the drawing, the driving signal and parts of the start-up code are based on AYastrebov's sensus-apps and the OpenIHU SDK. What the HMI expects was learnt from sls13n's sensus-sdk and sensus-capture and from aaayd's SensusDoom; what the network expects from aaayd's SPAppstore. The head of each file says what it is based on.

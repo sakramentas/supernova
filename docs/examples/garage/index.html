@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- An example for docs/make-a-site-for-the-car.md. The buttons only change their looks. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>My Garage: a home screen for the car</title>
+    <meta name="application-name" content="Garage" />
+    <meta name="theme-color" content="#0f766e" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <link rel="stylesheet" href="garage.css" />
+  </head>
+  <body>
+    <header>
+      <div>
+        <div id="clock"></div>
+        <div id="date"></div>
+      </div>
+      <div class="battery"><b>72 %</b><span>charged at 6:40</span></div>
+    </header>
+
+    <main id="tiles"></main>
+
+    <footer>
+      <img src="icon-180.png" alt="" />
+      <div><b>Evening drive</b><span>Home playlist, 24 songs</span></div>
+      <button aria-label="Play">
+        <svg viewBox="0 0 24 24" width="40" height="40">
+          <path fill="#042f2e" d="M8 5v14l11-7z" />
+        </svg>
+      </button>
+    </footer>
+
+    <script src="garage.js"></script>
+  </body>
+</html>

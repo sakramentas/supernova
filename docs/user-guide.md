@@ -1,0 +1,65 @@
+# User guide
+
+Use Supernova only while the car is parked.
+
+## The screen
+
+From top to bottom:
+
+- **The toolbar.** Back, home, the address, the star, reload. While a page loads, the coloured line grows and the last button becomes a cross that stops it. In an open tile there is one more button, for the full screen.
+- **The page.** Scroll with a finger, tap a link or a button.
+- **The navigation bar**, only on Supernova's own pages: Home, Favorites, Media, Settings.
+
+Tap the address and type a new one, or words to search for. Searches go to DuckDuckGo.
+
+## Save a site
+
+Open the site and tap the **star**. You can then
+
+- **Add to the car's home screen**: the site becomes an app beside the other apps, with its own icon, name and login. Supernova looks for the site's icon and name; you can change both first.
+- **Only add to favorites**: the site is in the list on the home page.
+
+A site app opens its site directly. Good to know:
+
+- You have to sign in once in the app, even if you are signed in in Supernova.
+- The arrow at the right of its toolbar **hides the bar**, so that the site has the whole screen. The app remembers that. To see the bar again, for example to go back or to reload, **pull the page down at its top**. It stays for a few seconds, or for good if you tap the pin.
+- There is room for eight site apps. Remove or update them on the **Favorites** tab. After an update of Supernova, the apps there show *update available*: **Update** gives them the new version, looks for the site's icon again, and keeps your sign-ins.
+- Each takes about 14 MB, because it carries the whole engine.
+
+## Home page
+
+**Quick access** and **Favorites** are yours to arrange: tap **Edit**. **Add** puts any site into quick access.
+
+## Video and television
+
+On the **Media** tab:
+
+- **Video library**: type the address of a video. Two free videos are there to try it out.
+- **Live TV**: type the address of the channel list (`m3u`) that your IPTV provider gave you.
+
+The picture shows only while the car is parked. When you drive off, the sound goes on.
+
+The car lets connections out only over **https on port 443**. Many IPTV lists use other ports; their channels do not open in the car.
+
+## Settings
+
+- **Language of web sites**: sites that speak several languages choose this one, and so do videos with several sound tracks.
+- **Sign out of all sites**: deletes all cookies of Supernova. Site apps have their own; removing such an app deletes them.
+
+## What does not work
+
+| What | Why |
+|---|---|
+| YouTube | its player needs parts of a browser that Supernova does not have yet |
+| Netflix and other protected films | the key is given only to licensed devices (DRM), and Supernova does not get around that |
+| Captchas, embedded maps, pages inside pages | `iframe` shows only a card with the address. For Google's captcha, Supernova offers another search |
+| Games and drawings on `canvas`, WebGL | not there yet |
+| Live updates over a permanent connection (`WebSocket`) | not there yet; reload the page to see news |
+| Sending files, tabs, downloads | not there yet |
+| Videos in H.265 or AV1, or larger than 1280 × 736 | the processor is too slow for them |
+
+## When something goes wrong
+
+- **A site does not open.** The page says whether it is more likely the signal or Supernova, with a line of small print. A photo of that page helps a lot in a [site report](https://github.com/sakramentas/supernova/issues/new?template=site-report.yml).
+- **A page is empty or looks broken.** Report the site, too.
+- **Supernova does not start any more.** Remove and install it again with Homebrew. This deletes your favorites and logins.

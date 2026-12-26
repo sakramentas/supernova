@@ -1,0 +1,124 @@
+/* SPDX-License-Identifier: MIT */
+/* Large, few and dark: this is touched by a finger in a car. */
+:root {
+  --glow: #2dd4bf;
+  --card: #15201f;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-height: 100vh;
+  margin: 0;
+  padding: 32px;
+  background: linear-gradient(#0b2b2a, #050807 60%);
+  color: #fff;
+  font-family: Inter, sans-serif;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#clock {
+  font-size: 88px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+#date,
+span {
+  color: #9db5b2;
+  font-size: 22px;
+}
+
+.battery {
+  display: flex;
+  flex-direction: column;
+  padding: 20px 28px;
+  border: 2px solid var(--glow);
+  border-radius: 24px;
+}
+
+.battery b {
+  color: var(--glow);
+  font-size: 34px;
+}
+
+main {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 150px;
+  padding: 24px;
+  border-radius: 28px;
+  background: var(--card);
+}
+
+.tile svg {
+  width: 48px;
+  height: 48px;
+  color: var(--glow);
+}
+
+.tile b {
+  display: block;
+  font-size: 28px;
+}
+
+.tile.on {
+  background: var(--glow);
+  color: #042f2e;
+}
+
+.tile.on span,
+.tile.on svg {
+  color: #042f2e;
+}
+
+footer {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 16px;
+  border-radius: 28px;
+  background: var(--card);
+}
+
+footer img {
+  width: 80px;
+  height: 80px;
+  border-radius: 18px;
+}
+
+footer div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  font-size: 24px;
+}
+
+footer button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 80px;
+  height: 80px;
+  border: 0;
+  border-radius: 40px;
+  background: var(--glow);
+}
