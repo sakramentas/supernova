@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-label="Supernova" width="400" height="400">
+  <defs>
+    <linearGradient id="signature" gradientUnits="userSpaceOnUse" x1="200" y1="42" x2="200" y2="358">
+      <stop offset="0" stop-color="#FF9C76"/>
+      <stop offset="0.52" stop-color="#DF459D"/>
+      <stop offset="1" stop-color="#7738ED"/>
+    </linearGradient>
+    <!-- The orbit is turned; its gradient is turned back, so that both fall from coral to purple. -->
+    <linearGradient id="orbit" gradientUnits="userSpaceOnUse" x1="200" y1="66" x2="200" y2="334" gradientTransform="rotate(38 200 200)">
+      <stop offset="0" stop-color="#FF9C76"/>
+      <stop offset="0.52" stop-color="#DF459D"/>
+      <stop offset="1" stop-color="#7738ED"/>
+    </linearGradient>
+    <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="200" cy="200" r="112">
+      <stop offset="0" stop-color="#FFE9CF" stop-opacity="1"/>
+      <stop offset="0.6" stop-color="#FFD0A0" stop-opacity="0.78"/>
+      <stop offset="1" stop-color="#FFB98A" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <path d="M329.4 109.4 A158 158 0 1 1 149.1 50.4" fill="none" stroke="url(#signature)" stroke-width="44"/>
+  <ellipse cx="200" cy="200" rx="218" ry="64" transform="rotate(-38 200 200)" fill="none" stroke="url(#orbit)" stroke-width="19"/>
+  <circle cx="200" cy="200" r="112" fill="url(#glow)"/>
+  <path d="M200 68 Q228 172 332 200 Q228 228 200 332 Q172 228 68 200 Q172 172 200 68 Z" fill="#FFF4E6"/>
+  <circle cx="362" cy="36" r="13" fill="#FFD9B0"/>
+  <circle cx="36" cy="353" r="10" fill="#A98BFF"/>
+</svg>

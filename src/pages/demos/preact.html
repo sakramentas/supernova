@@ -1,0 +1,76 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+  <meta charset="utf-8" /><title>Preact</title>
+  <style>
+    body {
+      margin: 0;
+      background: #160d24;
+      color: #f1eaff;
+      font: 22px Inter;
+    }
+    h1 {
+      margin: 0;
+      padding: 28px;
+      background: #673ab8;
+    }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 28px;
+      border-bottom: 1px solid #35224f;
+    }
+    button {
+      font-size: 22px;
+      width: 56px;
+      height: 56px;
+      border-radius: 28px;
+      border: 0;
+      background: #673ab8;
+      color: #fff;
+    }
+    .t {
+      padding: 28px;
+      font-size: 30px;
+    }
+  </style>
+  <div id="app"></div>
+  <script type="module">
+    import { h, render } from './preact.js';
+    import { useState, useEffect } from './hooks.js';
+    import htm from './htm.js';
+    const html = htm.bind(h);
+    function Row({ name, amount, add }) {
+      return html`<div class="row">
+        <span>${name}</span
+        ><span
+          ><button onClick=${() => add(-1)}>−</button> <b> ${amount} </b>
+          <button onClick=${() => add(1)}>+</button></span
+        >
+      </div>`;
+    }
+    function App() {
+      const [amounts, setAmounts] = useState({ Coffee: 1, Water: 2, Bread: 0 });
+      const [seconds, setSeconds] = useState(0);
+      useEffect(() => {
+        const timer = setInterval(() => setSeconds(before => before + 1), 1000);
+        return () => clearInterval(timer);
+      }, []);
+      return html`<h1>A list with Preact</h1>
+        ${Object.entries(amounts).map(
+          ([name, amount]) =>
+            html`<${Row}
+              key=${name}
+              name=${name}
+              amount=${amount}
+              add=${step => setAmounts({ ...amounts, [name]: Math.max(0, amount + step) })}
+            />`,
+        )}
+        <div class="t">
+          Total: ${Object.values(amounts).reduce((a, b) => a + b)} · ${seconds} s on this page
+        </div>`;
+    }
+    render(html`<${App} />`, document.getElementById('app'));
+  </script>
+</html>

@@ -1,0 +1,94 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Save this site</title>
+    <link rel="stylesheet" href="shared/supernova.css" />
+    <style>
+      .site {
+        display: flex;
+        align-items: center;
+        padding: 22px;
+        border-radius: 24px;
+        background: var(--dark-nebula);
+      }
+      #icon {
+        flex: none;
+        width: 132px;
+        height: 132px;
+        margin-right: 24px;
+      }
+      #icon img {
+        display: block;
+        width: 132px;
+        height: 132px;
+      }
+      .site .what {
+        flex: 1;
+        min-width: 0;
+      }
+      label {
+        display: block;
+        margin-bottom: 6px;
+        color: var(--text-muted);
+        font-size: 17px;
+      }
+      #address {
+        margin-top: 10px;
+        color: var(--text-muted);
+        font-size: 17px;
+        word-break: break-all;
+      }
+      .track {
+        height: 12px;
+        margin: 26px 0 16px;
+        overflow: hidden;
+        border-radius: 6px;
+        background: var(--field);
+      }
+      #bar {
+        width: 4%;
+        height: 12px;
+        border-radius: 6px;
+        background: var(--signature);
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1 id="heading">Save this site</h1>
+      <div class="site">
+        <div id="icon"></div>
+        <div class="what">
+          <label for="name">Name</label>
+          <input id="name" type="text" maxlength="20" />
+          <div id="address"></div>
+        </div>
+      </div>
+      <section id="choices">
+        <button id="change-icon">Change the icon</button>
+        <button id="install" class="primary">Add to the car’s home screen</button>
+        <button id="favorite"></button>
+        <p id="note" class="muted small" style="margin-top: 18px">
+          On the home screen, the site becomes an app of its own beside the others, with this name
+          and icon. It opens this address directly.
+        </p>
+      </section>
+      <section id="progress" hidden>
+        <div class="track"><div id="bar"></div></div>
+        <p id="step"></p>
+      </section>
+      <section id="result" hidden>
+        <p id="explanation" style="margin-top: 22px"></p>
+        <button id="next" class="primary"></button>
+        <button id="go-home">Back to the start</button>
+        <p id="details" class="muted small" style="margin-top: 16px"></p>
+      </section>
+    </main>
+    <script type="module" src="save-site.js"></script>
+  </body>
+</html>

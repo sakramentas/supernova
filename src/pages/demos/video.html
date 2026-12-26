@@ -1,0 +1,88 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>A video inside a page</title>
+    <style>
+      body {
+        margin: 0;
+        background: #f4f6fa;
+        color: #1b2333;
+        font:
+          20px/1.5 Inter,
+          sans-serif;
+        padding: 24px;
+      }
+      video {
+        width: 100%;
+        border-radius: 8px;
+      }
+      .b {
+        display: flex;
+        gap: 10px;
+        margin: 14px 0;
+      }
+      button {
+        padding: 14px 20px;
+        border: 0;
+        border-radius: 10px;
+        background: #2563eb;
+        color: #fff;
+        font-size: 20px;
+      }
+      #t {
+        font-weight: 600;
+      }
+      pre {
+        background: #e5eaf3;
+        padding: 12px;
+        font-size: 16px;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>A page with a video</h1>
+    <p>With the buttons of the app, on top of the picture:</p>
+    <video id="a" src="sample.mp4" controls></video>
+    <p>The same video with buttons of the page itself:</p>
+    <video id="b" preload="none"><source src="sample.mp4" type="video/mp4" /></video>
+    <div class="b">
+      <button id="p">Play</button><button id="s">+5 s</button><button id="m">Mute</button
+      ><button id="f">Full screen</button><span id="t"></span>
+    </div>
+    <pre id="log"></pre>
+    <script>
+      const $ = id => document.getElementById(id);
+      const video = $('b');
+      const events = [];
+      $('p').onclick = () => (video.paused ? video.play() : video.pause());
+      $('s').onclick = () => {
+        video.currentTime += 5;
+      };
+      $('m').onclick = () => {
+        video.muted = !video.muted;
+      };
+      $('f').onclick = () => video.requestFullscreen();
+      for (const name of [
+        'play',
+        'playing',
+        'pause',
+        'ended',
+        'seeked',
+        'loadedmetadata',
+        'waiting',
+        'error',
+      ])
+        video.addEventListener(name, () => {
+          events.push(name);
+          $('log').textContent = events.slice(-8).join(' ');
+          $('p').textContent = video.paused ? 'Play' : 'Pause';
+        });
+      video.addEventListener('timeupdate', () => {
+        $('t').textContent = `${video.currentTime.toFixed(1)} / ${video.duration.toFixed(1)} s`;
+      });
+    </script>
+  </body>
+</html>

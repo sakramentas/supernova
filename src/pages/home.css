@@ -1,0 +1,182 @@
+/* SPDX-License-Identifier: MIT */
+
+/* ---- the card with the logo ---- */
+
+.hero {
+  position: relative;
+  padding: 18px 26px 26px;
+  border-radius: 28px;
+  background: radial-gradient(ellipse at 50% 58%, #2f1c39 0%, #1d1425 45%, #100c14 78%);
+  text-align: center;
+}
+
+.hero .logo {
+  display: block;
+  width: 138px;
+  height: 138px;
+  margin: 0 auto 8px;
+}
+
+.hero .wordmark {
+  display: block;
+  width: 372px;
+  height: 68px;
+  margin: 0 auto;
+}
+
+.star {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 2px;
+  background: #6d6780;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  margin-top: 24px;
+  padding: 7px;
+  border: 2px solid #46374c;
+  border-radius: 18px;
+  background: #1d1b28;
+}
+
+.search .glass {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin: 0 8px 0 14px;
+  color: var(--text-muted);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 8px;
+  border: 0;
+  background: none;
+  font-size: 22px;
+}
+
+.search button {
+  flex: none;
+  width: 64px;
+  height: 56px;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 14px;
+}
+
+/* ---- quick access ---- */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 15px;
+}
+
+.tile {
+  position: relative;
+  height: 152px;
+  padding-top: 26px;
+  border: 2px solid #29262f;
+  border-radius: 20px;
+  background: var(--dark-nebula);
+  color: var(--lilac);
+  text-align: center;
+}
+
+.tile .picture {
+  height: 62px;
+}
+
+.tile .picture svg {
+  display: block;
+  margin: 0 auto;
+}
+
+.tile .picture.wide svg {
+  width: 58px;
+  height: 58px;
+}
+
+.tile .round {
+  width: 58px;
+  height: 58px;
+  margin: 0 auto;
+  padding: 13px;
+  border-radius: 29px;
+  background: var(--field);
+}
+
+.tile .letter {
+  width: 54px;
+  height: 54px;
+  margin: 0 auto;
+  border-radius: 14px;
+  background: var(--icon-tile);
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 54px;
+}
+
+.tile .label {
+  overflow: hidden;
+  padding: 0 8px;
+  color: #e9e7ee;
+  font-size: 19px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile .remove {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 46px;
+  height: 46px;
+  padding: 9px;
+  color: var(--solar-coral);
+}
+
+/* ---- headings with a button, menus under a card ---- */
+
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.menu {
+  display: flex;
+  gap: 12px;
+  margin: -4px 0 14px;
+}
+
+.menu button {
+  flex: 1;
+  margin: 0;
+  padding: 15px 8px;
+  font-size: 19px;
+}
+
+.notice {
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: var(--field);
+  color: #e9e7ee;
+}
+
+.panel {
+  padding: 20px;
+  border-radius: 20px;
+  background: var(--dark-nebula);
+}
+
+.panel label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--text-muted);
+  font-size: 18px;
+}

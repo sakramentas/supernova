@@ -1,0 +1,189 @@
+/* SPDX-License-Identifier: MIT
+ *
+ * The look of the built-in pages. docs/brand.md explains the palette; the toolbar and the
+ * keyboard have the same values in src/engine/ui/theme.h.
+ */
+:root {
+  --void-black: #0a0a0e;
+  --midnight: #131119;
+  --dark-nebula: #181420; /* #17151F of the palette would turn green in the 16 bits of the screen */
+  --cosmic-purple: #7738ed;
+  --nova-pink: #df459d;
+  --solar-coral: #ff9c76;
+  --starlight: #fff4e6;
+
+  --field: #211f2c;
+  --outline: #292631;
+  --icon-tile: #2d233c;
+  --lilac: #c2a0ff;
+  --text: #ffffff;
+  --text-muted: #a5a1af;
+  --signature: linear-gradient(
+    90deg,
+    var(--cosmic-purple),
+    var(--nova-pink) 55%,
+    var(--solar-coral)
+  );
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--void-black);
+  color: var(--text);
+  font-family: Inter, sans-serif;
+  font-size: 21px;
+  line-height: 1.4;
+}
+
+main {
+  display: block;
+  padding: 24px 20px 28px;
+}
+
+h1 {
+  margin: 0 0 18px;
+  font-size: 30px;
+  line-height: 1.25;
+  font-weight: 600;
+}
+
+/* The small headings in capitals above a group. */
+h2 {
+  margin: 28px 6px 12px;
+  color: var(--text-muted);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 3px;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+p {
+  margin: 0 0 12px;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.small {
+  font-size: 17px;
+}
+
+/* ---- buttons ---- */
+
+button {
+  display: block;
+  width: 100%;
+  margin: 12px 0 0;
+  padding: 18px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--field);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 21px;
+  text-align: center;
+}
+
+button.primary {
+  background: var(--signature);
+  font-weight: 600;
+}
+
+button.text {
+  display: inline-block;
+  width: auto;
+  margin: 0;
+  padding: 10px 8px;
+  background: none;
+  color: var(--lilac);
+  font-size: 20px;
+}
+
+button[disabled] {
+  color: #6f6a7d;
+}
+
+/* ---- fields ---- */
+
+input,
+select {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 16px 18px;
+  border: 2px solid var(--outline);
+  border-radius: 16px;
+  background: var(--field);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 21px;
+}
+
+/* ---- cards: an icon, a title, a line below it and something at the right ---- */
+
+.card {
+  display: flex;
+  align-items: center;
+  margin-bottom: 12px;
+  padding: 18px;
+  border-radius: 20px;
+  background: var(--dark-nebula);
+}
+
+.card .icon {
+  flex: none;
+  width: 62px;
+  height: 62px;
+  margin-right: 20px;
+  padding: 15px;
+  border-radius: 14px;
+  background: var(--icon-tile);
+  color: var(--lilac);
+}
+
+.card .icon svg {
+  display: block;
+  width: 32px;
+  height: 32px;
+}
+
+.card .body {
+  flex: 1;
+  min-width: 0;
+}
+
+.card .title {
+  overflow: hidden;
+  font-size: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card .subtitle {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card .side {
+  flex: none;
+  width: 48px;
+  height: 56px;
+  margin: 0 -10px 0 6px;
+  padding: 14px 10px;
+  color: var(--text-muted);
+}
+
+.card .side svg {
+  display: block;
+  width: 28px;
+  height: 28px;
+}

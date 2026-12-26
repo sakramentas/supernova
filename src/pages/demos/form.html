@@ -1,0 +1,112 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Form</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        background: #101418;
+        color: #e8edf5;
+        font-size: 20px;
+      }
+      label {
+        display: block;
+        margin: 14px 0 6px;
+        opacity: 0.8;
+      }
+      input,
+      select,
+      textarea {
+        box-sizing: border-box;
+        width: 100%;
+        padding: 14px;
+        border-radius: 10px;
+        border: 2px solid #334;
+        background: #1b2230;
+        color: #fff;
+        font-size: 22px;
+      }
+      a {
+        color: #4f9cf9;
+      }
+      .top {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 44px;
+        line-height: 44px;
+        background: #2456c7;
+        text-align: center;
+      }
+      #log {
+        white-space: pre;
+        opacity: 0.7;
+        font-size: 17px;
+      }
+    </style>
+    <style id="s"></style>
+  </head>
+  <body>
+    <div class="top">stays in its place</div>
+    <h1 style="margin-top: 50px">Form &copy;</h1>
+    <label>Name</label><input id="a" placeholder="your name" /> <label>Password</label
+    ><input id="b" type="password" /> <label>Number, only 4 digits</label
+    ><input id="c" type="number" maxlength="4" /> <label>City</label
+    ><select id="d"></select>
+    <label>Capitals only</label><input id="e" />
+    <p>
+      <a href="#end">to the end</a> &middot;
+      <a id="p" href="javascript:void 0">one step (pushState)</a> &middot;
+      <a href="hello.html">another page</a>
+    </p>
+    <div id="log"></div>
+    <div style="height: 900px"></div>
+    <p id="end">The end</p>
+    <script>
+      const $ = id => document.getElementById(id);
+      const log = text => {
+        const before = $('log').textContent.split('\n').slice(0, 5);
+        $('log').textContent = [text, ...before].join('\n');
+      };
+      [
+        'Gothenburg',
+        'São Paulo',
+        'Lisbon',
+        'Málaga',
+        'Zürich',
+        'Łódź',
+        'Ghent',
+        'Oslo',
+        'Kraków',
+        'Vitória',
+        'Leeds',
+        'Reykjavík',
+        'Århus',
+        'Turin',
+        'Lyon',
+      ].forEach(city => {
+        const option = document.createElement('option');
+        option.textContent = city;
+        $('d').appendChild(option);
+      });
+      $('d').value = 'Lisbon';
+      $('d').onchange = () => log('city ' + $('d').value);
+      $('e').addEventListener('input', () => {
+        $('e').value = $('e').value.toUpperCase();
+      });
+      for (const id of 'abce')
+        $(id).addEventListener('change', () => log(`${id} = ${$(id).value}`));
+      let step = 0;
+      $('p').onclick = () => {
+        history.pushState({ step: ++step }, '', `?step=${step}`);
+        log(`step ${step}`);
+      };
+      onpopstate = event => log(`came back to ${JSON.stringify(event.state)}`);
+      $('s').sheet.insertRule('#log{color:#7fd38a}', 0);
+    </script>
+  </body>
+</html>
