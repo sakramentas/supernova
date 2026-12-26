@@ -1,0 +1,316 @@
+// SPDX-License-Identifier: MIT
+#include "engine/view.h"
+
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+
+#include <litehtml/render_item.h>
+#include "image_fit.h" // from litehtml's sources
+
+#include "engine/render/drawing.h"
+
+using namespace litehtml;
+
+static const int BAND_LINES = BandCache::BAND_LINES;
+
+// ---- the document ----
+
+void View::resize(int new_width, int new_height) {
+  if (new_width == width && new_height == height) {
+    return;
+  }
+  width = new_width;
+  height = new_height;
+  painter_.resize(width, height);
+  styles_.media_changed();
+  // The window, and three quarters of its height above and below.
+  bands_.resize(width, (height / BAND_LINES + 2) * 5 / 2);
+  bands_.page_changed();
+  invalidate();
+}
+
+void View::set_css(const char *css, unsigned size) {
+  styles_.set_page_css(css, size);
+}
+
+void View::set_html(const char *html, unsigned size) {
+  const auto &browser_sheet = styles_.browser_sheet();
+  remember_inner_scrolling();
+  elements_.clear();
+  videos_.clear();
+  wanted_images.clear();
+  node_count = 0;
+  has_fixed_elements_ = false;
+  bands_.page_changed();
+  const estring text(std::string(html, size), encoding::utf_8, confidence::certain);
+  doc_ = document::createFromString(text, &painter_, browser_sheet, styles_.page_sheet());
+  if (doc_->root()) {
+    register_elements(doc_->root());
+  }
+}
+
+void View::register_elements(const element::ptr &element) {
+  node_count++;
+  // Not position:sticky, since litehtml lets it scroll away with the page.
+  if (element->css().get_position() == element_position_fixed) {
+    has_fixed_elements_ = true;
+  }
+  if (const char *node = element->get_attr("data-n")) {
+    elements_[atoi(node)] = element;
+  }
+  for (const auto &child : element->children()) {
+    register_elements(child);
+  }
+}
+
+element::ptr View::find_element(int node) const {
+  const auto entry = elements_.find(node);
+  return entry == elements_.end() ? nullptr : entry->second.lock();
+}
+
+void View::remember_inner_scrolling() {
+  for (const auto &[node, weak_element] : elements_) {
+    const auto element = weak_element.lock();
+    const auto item = element ? element->get_render_item() : nullptr;
+    const float top = item ? (float)item->get_scroll_top() : 0;
+    if (top > 0) {
+      inner_scroll_tops_[node] = top;
+    }
+  }
+}
+
+void View::layout() {
+  if (!doc_) {
+    return;
+  }
+  doc_->render(width);
+  for (const auto &[node, top] : inner_scroll_tops_) {
+    const auto element = find_element(node);
+    if (const auto item = element ? element->get_render_item() : nullptr) {
+      item->v_scroll(top);
+    }
+  }
+  inner_scroll_tops_.clear();
+  bands_.page_changed();
+  scroll_to(scroll_top); // the page may have become shorter
+}
+
+void View::set_image(const std::string &url, const void *data, unsigned size) {
+  if (!images_.add(url, data, size)) {
+    return;
+  }
+  bands_.page_changed();
+  if (doc_) {
+    doc_->invalidate_layout_cache();
+  }
+}
+
+// ---- scrolling and touch ----
+
+void View::scroll_to(float y) {
+  const float last_top = document_height() - height + bottom_inset;
+  scroll_top = std::max(0.f, roundf(std::min(y, last_top)));
+}
+
+bool View::scroll_by(float x, float y, float dy) {
+  if (!doc_) {
+    return false;
+  }
+  const scroll_values moved = doc_->on_scroll(0, dy, x, y + scroll_top, x, y);
+  if ((float)moved.dy != 0) {
+    bands_.page_changed();
+    return true;
+  }
+  const float old_top = scroll_top;
+  scroll_to(scroll_top + dy);
+  return scroll_top != old_top;
+}
+
+int View::node_at(float x, float y) {
+  if (!doc_ || !doc_->root_render()) {
+    return 0;
+  }
+  const float page_y = y + scroll_top;
+  auto element = doc_->root_render()->get_element_by_point(x, page_y, x, y, x, page_y, nullptr);
+  for (; element; element = element->parent()) {
+    if (const char *node = element->get_attr("data-n")) {
+      return atoi(node);
+    }
+  }
+  return 0;
+}
+
+bool View::element_box(const element::ptr &element, float out[4]) {
+  position box;
+  if (!get_border_box(element, box)) {
+    return false;
+  }
+  out[0] = box.x;
+  out[1] = (float)box.y - scroll_top;
+  out[2] = box.width;
+  out[3] = box.height;
+  return true;
+}
+
+bool View::node_box(int node, float out[4]) {
+  return element_box(find_element(node), out);
+}
+
+static bool is_pressable(const element::ptr &element) {
+  const std::string tag = element->get_tagName();
+  for (const char *pressable : {"a", "button", "select", "summary", "label"}) {
+    if (tag == pressable) {
+      return true;
+    }
+  }
+  if ((tag == "input" && element->get_attr("type")) || element->get_attr("onclick")) {
+    return true;
+  }
+  const char *role = element->get_attr("role");
+  return role && !strcmp(role, "button");
+}
+
+element::ptr View::pressable_ancestor(int node) {
+  auto element = find_element(node);
+  while (element && !is_pressable(element)) {
+    element = element->parent();
+  }
+  return element;
+}
+
+// ---- the playing video ----
+
+void View::set_video(int node, int video_width, int video_height) {
+  if (videos_.set_playing(node, video_width, video_height)) {
+    bands_.page_changed();
+  }
+}
+
+bool View::video_rect(int out[4], bool *controls, bool *audio_only) {
+  const VideoPlace *place = videos_.find(videos_.playing_node());
+  const auto element = find_element(videos_.playing_node());
+  const auto item = element ? element->get_render_item() : nullptr;
+  if (!item || !place) {
+    return false;
+  }
+  *controls = place->has_controls;
+  *audio_only = place->audio_only;
+  position box = item->get_placement();
+  box.y -= scroll_top;
+  box.round();
+  if (!place->audio_only && videos_.width()) {
+    // As litehtml does it when it paints the picture, so that the video covers the key color.
+    const litehtml::size picture((float)videos_.width(), (float)videos_.height());
+    box = calc_object_fit_box(box, picture, element->css().get_object_fit(),
+                              element->css().get_object_position());
+  }
+  out[0] = round_to_int(box.x);
+  out[1] = round_to_int(box.y);
+  out[2] = round_to_int(box.right()) - out[0];
+  out[3] = round_to_int(box.bottom()) - out[1];
+  return out[2] > 0 && out[3] > 0;
+}
+
+// ---- painting ----
+
+// The first band behind the page's line `line`.
+static int band_end(int line) {
+  return (line + BAND_LINES - 1) / BAND_LINES;
+}
+
+bool View::paint(unsigned short *out, unsigned stride, int lines, int *from, int *to) {
+  if (lines <= 0) {
+    return false;
+  }
+  const int top = (int)scroll_top;
+  if (has_fixed_elements_ && top != shown_top_) {
+    bands_.page_changed(); // what stays in its place in the window moves over the page
+  }
+  std::vector<int> drawn;
+  painter_.set_page(doc_.get(), scroll_top);
+  bands_drawn += bands_.update(top / BAND_LINES, band_end(top + lines), &drawn);
+
+  int first_new = lines;
+  int last_new = 0;
+  if (top != shown_top_ || lines > shown_lines_) {
+    first_new = 0;
+    last_new = lines;
+  } else {
+    for (int band : drawn) {
+      first_new = std::min(first_new, std::max(0, band * BAND_LINES - top));
+      last_new = std::max(last_new, std::min(lines, (band + 1) * BAND_LINES - top));
+    }
+  }
+  shown_top_ = top;
+  shown_lines_ = lines;
+  copy_lines(out, stride, first_new, last_new);
+  *from = first_new;
+  *to = last_new;
+  return first_new < last_new;
+}
+
+void View::copy_lines(unsigned short *out, unsigned stride, int from, int to) {
+  for (int y = std::max(0, from); y < std::min(to, shown_lines_); y++) {
+    if (const unsigned short *line = bands_.line(y + shown_top_)) {
+      memcpy(out + (size_t)y * stride, line, (size_t)width * sizeof *line);
+    }
+  }
+}
+
+bool View::paint_ahead() {
+  if (!doc_ || has_fixed_elements_) {
+    return false; // with fixed elements the bands would be outdated with the next step
+  }
+  const int BANDS_PER_CALL = 4;
+  const int top = (int)scroll_top;
+  const int window_first = top / BAND_LINES;
+  const int window_end = band_end(top + height);
+  const int page_end = (int)((document_height() + BAND_LINES - 1) / BAND_LINES);
+  // So many bands fit into the cache on each side of the window.
+  const int reach = (bands_.capacity() - (window_end - window_first)) / 2 - 1;
+  const int first = std::max(0, window_first - reach);
+  const int end = std::min(page_end, window_end + reach);
+  painter_.set_page(doc_.get(), scroll_top);
+  for (int band = window_end; band < end; band++) {
+    if (!bands_.is_current(band)) {
+      bands_drawn += bands_.update(band, std::min(band + BANDS_PER_CALL, end), nullptr);
+      return true;
+    }
+  }
+  for (int band = window_first - 1; band >= first; band--) {
+    if (!bands_.is_current(band)) {
+      bands_drawn += bands_.update(std::max(band + 1 - BANDS_PER_CALL, first), band + 1, nullptr);
+      return true;
+    }
+  }
+  return false;
+}
+
+// Places are rounded a little differently at another scroll position, so a smoothed edge may be off
+// by a step or two of the screen's colors without being outdated.
+static bool looks_different(unsigned a, unsigned b) {
+  const int red = abs((int)(a >> 11) - (int)(b >> 11));
+  const int green = abs((int)(a >> 5 & 63) - (int)(b >> 5 & 63));
+  const int blue = abs((int)(a & 31) - (int)(b & 31));
+  return red > 2 || green > 4 || blue > 2;
+}
+
+int View::count_wrong_pixels(const unsigned short *pixels, unsigned stride, int lines) {
+  BandCache fresh(painter_);
+  fresh.resize(width, bands_.capacity());
+  const int top = (int)scroll_top;
+  painter_.set_page(doc_.get(), scroll_top);
+  fresh.update(top / BAND_LINES, band_end(top + lines), nullptr);
+  int wrong_lines = 0;
+  for (int y = 0; y < lines; y++) {
+    const unsigned short *shown = pixels + (size_t)y * stride;
+    const unsigned short *expected = fresh.line(top + y);
+    bool is_wrong = false;
+    for (int x = 0; x < width; x++) {
+      is_wrong |= looks_different(shown[x], expected[x]);
+    }
+    wrong_lines += is_wrong;
+  }
+  return wrong_lines;
+}
