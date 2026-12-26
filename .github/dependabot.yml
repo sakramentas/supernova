@@ -1,0 +1,12 @@
+# The versions of the compilers and of the C and C++ libraries are pinned in
+# tools/build/fetch-deps.sh and are raised by hand: each needs a run in the simulator.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /src/runtime
+    schedule:
+      interval: monthly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

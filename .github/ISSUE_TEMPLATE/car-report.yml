@@ -1,0 +1,42 @@
+name: Car report
+description: You ran Supernova in a car. Tell us how it went, good or bad.
+title: 'Car: '
+labels: [car report]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Reports from cars are the most valuable thing you can give this project. Please leave out number plates, addresses and names in photos.
+  - type: input
+    id: car
+    attributes:
+      label: Car and head unit
+      placeholder: XC90, 2018, IHU 3.2
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Supernova
+      description: Settings, About
+      placeholder: 0.6.0
+    validations:
+      required: true
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What worked
+      options:
+        - label: It installed and opened
+        - label: Sites from the internet opened
+        - label: A site became an app
+        - label: A sign-in lasted after closing the app
+        - label: Video played with sound
+        - label: The picture went away when the car drove (seen by a passenger)
+  - type: textarea
+    id: story
+    attributes:
+      label: What happened
+      description: What was slow, odd or broken? Photos of the screen help, above all of error pages with their small print.
+    validations:
+      required: true

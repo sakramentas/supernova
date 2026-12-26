@@ -1,0 +1,60 @@
+# The same checks that everybody can run: make format-check lint test package
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install compilers
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq clang clang-format lld llvm python3-venv
+
+      # Libraries and compilers have fixed versions. This file and the patches decide them.
+      - uses: actions/cache@v4
+        with:
+          path: deps
+          key: deps-${{ runner.os }}-${{ hashFiles('tools/build/*.sh', 'tools/requirements.txt', 'third_party/patches/*', 'mk/toolchain.mk') }}
+
+      - name: Download libraries
+        run: make setup
+
+      - name: Format
+        run: make format-check
+
+      - name: Lint
+        run: make lint
+
+      - name: Build
+        run: make -j4 desktop
+
+      - name: Test
+        run: make test
+
+      - name: Package for the head unit
+        run: make -j4 package
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: supernova
+          path: build/supernova.zip
+          if-no-files-found: error

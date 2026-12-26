@@ -1,0 +1,33 @@
+name: Bug report
+description: Something in Supernova itself does not work.
+labels: [bug]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: What do you do, one step after the other, until it happens?
+      placeholder: |
+        1. Open Supernova
+        2. Tap …
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happens, and what should happen
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version, and where
+      placeholder: 0.6.0, in the car with IHU 3.2 / commit abc1234, desktop program
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: It can contain addresses that you opened. Look through it before you paste it.
+      render: text

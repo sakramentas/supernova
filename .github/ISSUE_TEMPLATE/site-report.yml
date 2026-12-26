@@ -1,0 +1,38 @@
+name: Site report
+description: A site does not open, looks wrong or does not react.
+title: 'Site: '
+labels: [site]
+body:
+  - type: input
+    id: address
+    attributes:
+      label: Address
+      description: Only sites that everybody can open, please. Never post passwords.
+      placeholder: https://example.com/page
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is wrong
+      options:
+        - It does not open
+        - It stays empty
+        - It looks different from other browsers
+        - A button or field does not work
+        - It is very slow
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What you saw and what you expected
+      description: A photo of the screen and one of the same page in another browser are perfect.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Supernova, and car or desktop program
+      placeholder: 0.6.0, in the car
