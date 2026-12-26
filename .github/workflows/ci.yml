@@ -30,7 +30,7 @@ jobs:
           sudo apt-get install -yq clang clang-format lld llvm python3-venv
 
       # Libraries and compilers have fixed versions. This file and the patches decide them.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: deps
           key: deps-${{ runner.os }}-${{ hashFiles('tools/build/*.sh', 'tools/requirements.txt', 'third_party/patches/*', 'mk/toolchain.mk') }}
