@@ -1,0 +1,5 @@
+# For the simulator (unicorn, glfw), pictures (pillow) and checks (ruff)
+glfw==2.11.1
+pillow==13.0.0
+ruff==0.17.8
+unicorn==2.1.4

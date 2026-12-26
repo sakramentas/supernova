@@ -1,0 +1,292 @@
+--- a/lib/libc/musl/arch/arm/pthread_arch.h	2026-12-26 05:43:57.357577009 +0000
++++ b/lib/libc/musl/arch/arm/pthread_arch.h	2026-12-26 05:09:17.367136184 +0000
+@@ -1,32 +1,6 @@
+-#if ((__ARM_ARCH_6K__ || __ARM_ARCH_6KZ__ || __ARM_ARCH_6ZK__) && !__thumb__) \
+- || __ARM_ARCH_7A__ || __ARM_ARCH_7R__ || __ARM_ARCH >= 7
+-
+-static inline uintptr_t __get_tp()
+-{
+-	uintptr_t tp;
+-	__asm__ ( "mrc p15,0,%0,c13,c0,3" : "=r"(tp) );
+-	return tp;
+-}
+-
+-#else
+-
+-#if __ARM_ARCH_4__ || __ARM_ARCH_4T__ || __ARM_ARCH == 4
+-#define BLX "mov lr,pc\n\tbx"
+-#else
+-#define BLX "blx"
+-#endif
+-
+-static inline uintptr_t __get_tp()
+-{
+-	extern hidden uintptr_t __a_gettp_ptr;
+-	register uintptr_t tp __asm__("r0");
+-	__asm__ ( BLX " %1" : "=r"(tp) : "r"(__a_gettp_ptr) : "cc", "lr" );
+-	return tp;
+-}
+-
+-#endif
+-
++/* patched: Windows CE owns the CPU's thread register, so the thread pointer is a variable of src/platform/syscalls.c */
++extern unsigned long __ce_tp;
++static inline uintptr_t __get_tp() { return __ce_tp; }
+ #define TLS_ABOVE_TP
+ #define GAP_ABOVE_TP 8
+-
+ #define MC_PC arm_pc
+--- a/lib/libc/musl/arch/arm/syscall_arch.h	2026-12-26 05:43:57.357698256 +0000
++++ b/lib/libc/musl/arch/arm/syscall_arch.h	2026-12-26 05:09:17.366795183 +0000
+@@ -1,110 +1,17 @@
++/* patched: no "svc 0", the calls go to src/platform/syscalls.c */
+ #define __SYSCALL_LL_E(x) \
+ ((union { long long ll; long l[2]; }){ .ll = x }).l[0], \
+ ((union { long long ll; long l[2]; }){ .ll = x }).l[1]
+ #define __SYSCALL_LL_O(x) 0, __SYSCALL_LL_E((x))
+ 
+-#ifdef __thumb__
+-
+-/* Avoid use of r7 in asm constraints when producing thumb code,
+- * since it's reserved as frame pointer and might not be supported. */
+-#define __ASM____R7__
+-#define __asm_syscall(...) do { \
+-	__asm__ __volatile__ ( "mov %1,r7 ; mov r7,%2 ; svc 0 ; mov r7,%1" \
+-	: "=r"(r0), "=&r"((int){0}) : __VA_ARGS__ : "memory"); \
+-	return r0; \
+-	} while (0)
+-
+-#else
+-
+-#define __ASM____R7__ __asm__("r7")
+-#define __asm_syscall(...) do { \
+-	__asm__ __volatile__ ( "svc 0" \
+-	: "=r"(r0) : __VA_ARGS__ : "memory"); \
+-	return r0; \
+-	} while (0)
+-#endif
+-
+-/* For thumb2, we can allow 8-bit immediate syscall numbers, saving a
+- * register in the above dance around r7. Does not work for thumb1 where
+- * only movs, not mov, supports immediates, and we can't use movs because
+- * it doesn't support high regs. */
+-#ifdef __thumb2__
+-#define R7_OPERAND "rI"(r7)
+-#else
+-#define R7_OPERAND "r"(r7)
+-#endif
+-
+-static inline long __syscall0(long n)
+-{
+-	register long r7 __ASM____R7__ = n;
+-	register long r0 __asm__("r0");
+-	__asm_syscall(R7_OPERAND);
+-}
+-
+-static inline long __syscall1(long n, long a)
+-{
+-	register long r7 __ASM____R7__ = n;
+-	register long r0 __asm__("r0") = a;
+-	__asm_syscall(R7_OPERAND, "0"(r0));
+-}
+-
+-static inline long __syscall2(long n, long a, long b)
+-{
+-	register long r7 __ASM____R7__ = n;
+-	register long r0 __asm__("r0") = a;
+-	register long r1 __asm__("r1") = b;
+-	__asm_syscall(R7_OPERAND, "0"(r0), "r"(r1));
+-}
+-
+-static inline long __syscall3(long n, long a, long b, long c)
+-{
+-	register long r7 __ASM____R7__ = n;
+-	register long r0 __asm__("r0") = a;
+-	register long r1 __asm__("r1") = b;
+-	register long r2 __asm__("r2") = c;
+-	__asm_syscall(R7_OPERAND, "0"(r0), "r"(r1), "r"(r2));
+-}
+-
+-static inline long __syscall4(long n, long a, long b, long c, long d)
+-{
+-	register long r7 __ASM____R7__ = n;
+-	register long r0 __asm__("r0") = a;
+-	register long r1 __asm__("r1") = b;
+-	register long r2 __asm__("r2") = c;
+-	register long r3 __asm__("r3") = d;
+-	__asm_syscall(R7_OPERAND, "0"(r0), "r"(r1), "r"(r2), "r"(r3));
+-}
+-
+-static inline long __syscall5(long n, long a, long b, long c, long d, long e)
+-{
+-	register long r7 __ASM____R7__ = n;
+-	register long r0 __asm__("r0") = a;
+-	register long r1 __asm__("r1") = b;
+-	register long r2 __asm__("r2") = c;
+-	register long r3 __asm__("r3") = d;
+-	register long r4 __asm__("r4") = e;
+-	__asm_syscall(R7_OPERAND, "0"(r0), "r"(r1), "r"(r2), "r"(r3), "r"(r4));
+-}
+-
+-static inline long __syscall6(long n, long a, long b, long c, long d, long e, long f)
+-{
+-	register long r7 __ASM____R7__ = n;
+-	register long r0 __asm__("r0") = a;
+-	register long r1 __asm__("r1") = b;
+-	register long r2 __asm__("r2") = c;
+-	register long r3 __asm__("r3") = d;
+-	register long r4 __asm__("r4") = e;
+-	register long r5 __asm__("r5") = f;
+-	__asm_syscall(R7_OPERAND, "0"(r0), "r"(r1), "r"(r2), "r"(r3), "r"(r4), "r"(r5));
+-}
++long __ce_syscall(long, long, long, long, long, long, long);
++static inline long __syscall0(long n) { return __ce_syscall(n, 0, 0, 0, 0, 0, 0); }
++static inline long __syscall1(long n, long a) { return __ce_syscall(n, a, 0, 0, 0, 0, 0); }
++static inline long __syscall2(long n, long a, long b) { return __ce_syscall(n, a, b, 0, 0, 0, 0); }
++static inline long __syscall3(long n, long a, long b, long c) { return __ce_syscall(n, a, b, c, 0, 0, 0); }
++static inline long __syscall4(long n, long a, long b, long c, long d) { return __ce_syscall(n, a, b, c, d, 0, 0); }
++static inline long __syscall5(long n, long a, long b, long c, long d, long e) { return __ce_syscall(n, a, b, c, d, e, 0); }
++static inline long __syscall6(long n, long a, long b, long c, long d, long e, long f) { return __ce_syscall(n, a, b, c, d, e, f); }
+ 
+ #define SYSCALL_FADVISE_6_ARG
+-
+ #define SYSCALL_IPC_BROKEN_MODE
+-
+-#define VDSO_USEFUL
+-#define VDSO_CGT32_SYM "__vdso_clock_gettime"
+-#define VDSO_CGT32_VER "LINUX_2.6"
+-#define VDSO_CGT_SYM "__vdso_clock_gettime64"
+-#define VDSO_CGT_VER "LINUX_2.6"
+-#define VDSO_CGT_WORKAROUND 1
+--- a/lib/libc/musl/src/process/arm/vfork.s	2026-12-26 05:43:57.358859703 +0000
++++ b/lib/libc/musl/src/process/arm/vfork.s	2026-12-26 05:09:17.368171440 +0000
+@@ -2,9 +2,5 @@
+ .global vfork
+ .type vfork,%function
+ vfork:
+-	mov ip, r7
+-	mov r7, 190
+-	svc 0
+-	mov r7, ip
+-	.hidden __syscall_ret
+-	b __syscall_ret
++	mvn r0,#37
++	bx lr
+--- a/lib/libc/musl/src/signal/arm/restore.s	2026-12-26 05:43:57.359217279 +0000
++++ b/lib/libc/musl/src/signal/arm/restore.s	2026-12-26 05:09:17.368287224 +0000
+@@ -1,15 +1,8 @@
+ .syntax unified
+-
+ .global __restore
+ .hidden __restore
+-.type __restore,%function
+ __restore:
+-	mov r7,#119
+-	swi 0x0
+-
+ .global __restore_rt
+ .hidden __restore_rt
+-.type __restore_rt,%function
+ __restore_rt:
+-	mov r7,#173
+-	swi 0x0
++	b __restore_rt
+--- a/lib/libc/musl/src/thread/arm/__aeabi_read_tp.s	2026-12-26 05:43:57.359697464 +0000
++++ b/lib/libc/musl/src/thread/arm/__aeabi_read_tp.s	2026-12-26 05:09:17.367542861 +0000
+@@ -3,8 +3,7 @@
+ .type __aeabi_read_tp,%function
+ __aeabi_read_tp:
+ 	ldr r0,1f
+-	add r0,r0,pc
+ 	ldr r0,[r0]
+-2:	bx r0
++	bx lr
+ 	.align 2
+-1:	.word __a_gettp_ptr - 2b
++1:	.word __ce_tp
+--- a/lib/libc/musl/src/thread/arm/__unmapself.s	2026-12-26 05:43:57.359770410 +0000
++++ b/lib/libc/musl/src/thread/arm/__unmapself.s	2026-12-26 05:09:17.367895929 +0000
+@@ -1,9 +1,5 @@
+ .syntax unified
+-.text
+ .global __unmapself
+-.type   __unmapself,%function
++.type __unmapself,%function
+ __unmapself:
+-	mov r7,#91
+-	svc 0
+-	mov r7,#1
+-	svc 0
++	b __unmapself
+--- a/lib/libc/musl/src/thread/arm/clone.s	2026-12-26 05:43:57.359835350 +0000
++++ b/lib/libc/musl/src/thread/arm/clone.s	2026-12-26 05:09:17.367760127 +0000
+@@ -1,29 +1,7 @@
+ .syntax unified
+-.text
+ .global __clone
+ .hidden __clone
+-.type   __clone,%function
++.type __clone,%function
+ __clone:
+-	stmfd sp!,{r4,r5,r6,r7}
+-	mov r7,#120
+-	mov r6,r3
+-	mov r5,r0
+-	mov r0,r2
+-	and r1,r1,#-16
+-	ldr r2,[sp,#16]
+-	ldr r3,[sp,#20]
+-	ldr r4,[sp,#24]
+-	svc 0
+-	tst r0,r0
+-	beq 1f
+-	ldmfd sp!,{r4,r5,r6,r7}
++	mvn r0,#37
+ 	bx lr
+-
+-1:	mov fp,#0
+-	mov r0,r6
+-	bl 3f
+-2:	mov r7,#1
+-	svc 0
+-	b 2b
+-
+-3:	bx r5
+--- a/lib/libc/musl/src/thread/arm/syscall_cp.s	2026-12-26 05:43:57.359888502 +0000
++++ b/lib/libc/musl/src/thread/arm/syscall_cp.s	2026-12-26 05:09:17.368018413 +0000
+@@ -10,20 +10,22 @@
+ .hidden __syscall_cp_asm
+ .type __syscall_cp_asm,%function
+ __syscall_cp_asm:
+-	mov ip,sp
+-	stmfd sp!,{r4,r5,r6,r7}
++	push {r4,lr}
++	sub sp,sp,#16
+ __cp_begin:
+-	ldr r0,[r0]
+-	cmp r0,#0
+-	bne __cp_cancel
+-	mov r7,r1
+-	mov r0,r2
+-	mov r1,r3
+-	ldmfd ip,{r2,r3,r4,r5,r6}
+-	svc 0
++	mov r0,r1
++	mov r1,r2
++	mov r2,r3
++	ldr r3,[sp,#24]
++	ldr r4,[sp,#28]
++	str r4,[sp]
++	ldr r4,[sp,#32]
++	str r4,[sp,#4]
++	ldr r4,[sp,#36]
++	str r4,[sp,#8]
++	bl __ce_syscall
+ __cp_end:
+-	ldmfd sp!,{r4,r5,r6,r7}
+-	bx lr
++	add sp,sp,#16
++	pop {r4,pc}
+ __cp_cancel:
+-	ldmfd sp!,{r4,r5,r6,r7}
+ 	b __cancel

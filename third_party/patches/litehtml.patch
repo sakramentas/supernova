@@ -1,0 +1,206 @@
+diff --git a/include/litehtml/css_values.h b/include/litehtml/css_values.h
+index 2f329b7..6f2738f 100644
+--- a/include/litehtml/css_values.h
++++ b/include/litehtml/css_values.h
+@@ -173,8 +173,8 @@ namespace litehtml
+     // ==========================================================
+     // CSS Property: list-style-type
+     // ==========================================================
+-    inline constexpr auto list_style_type_strings = split_css_values<21>(
+-        "none;circle;disc;square;armenian;cjk-ideographic;decimal;decimal-leading-zero;georgian;hebrew;hiragana;"
++    inline constexpr auto list_style_type_strings = split_css_values<23>(
++        "none;circle;disc;square;disclosure-closed;disclosure-open;armenian;cjk-ideographic;decimal;decimal-leading-zero;georgian;hebrew;hiragana;"
+         "hiragana-iroha;katakana;katakana-iroha;lower-alpha;lower-greek;lower-latin;lower-roman;upper-alpha;"
+         "upper-latin;upper-roman");
+ 
+@@ -184,6 +184,8 @@ namespace litehtml
+         list_style_type_circle,
+         list_style_type_disc,
+         list_style_type_square,
++        list_style_type_disclosure_closed,
++        list_style_type_disclosure_open,
+         list_style_type_armenian,
+         list_style_type_cjk_ideographic,
+         list_style_type_decimal,
+diff --git a/include/litehtml/el_svg.h b/include/litehtml/el_svg.h
+index 1cb6c1b..37f5406 100644
+--- a/include/litehtml/el_svg.h
++++ b/include/litehtml/el_svg.h
+@@ -13,6 +13,7 @@ namespace litehtml
+         uint_ptr    m_svg_id = 0;
+ 
+         void ensure_loaded();
++        void fill_in();
+ 
+       public:
+         explicit el_svg(const document::ptr& doc);
+diff --git a/src/el_svg.cpp b/src/el_svg.cpp
+index 50664b7..51235b1 100644
+--- a/src/el_svg.cpp
++++ b/src/el_svg.cpp
+@@ -17,6 +17,58 @@ void litehtml::el_svg::ensure_loaded()
+     }
+ }
+ 
++// The drawing goes to the container as text, so the page's own words, var(--x), are written out first.
++void litehtml::el_svg::fill_in()
++{
++    for(int left = 200; left; left--)
++    {
++        const size_t at = m_source.rfind("var(");
++        if(at == std::string::npos)
++        {
++            return;
++        }
++        size_t end   = at + 4;
++        size_t comma = std::string::npos;
++        for(int depth = 1; end < m_source.size(); end++)
++        {
++            const char c = m_source[end];
++            if(c == '(')
++            {
++                depth++;
++            } else if(c == ')' && !--depth)
++            {
++                break;
++            } else if(c == ',' && depth == 1 && comma == std::string::npos)
++            {
++                comma = end;
++            }
++        }
++        if(end >= m_source.size())
++        {
++            return;
++        }
++        std::string name = m_source.substr(at + 4, std::min(comma, end) - at - 4);
++        trim(name);
++        css_token_vector tokens;
++        std::string      value;
++        if(get_custom_property(_id(name), tokens))
++        {
++            value = get_repr(tokens);
++            trim(value);
++        } else if(comma != std::string::npos)
++        {
++            value = m_source.substr(comma + 1, end - comma - 1);
++        }
++        if(value.size() > 200)
++        {
++            value.clear();
++        }
++        // it may stand within an attribute
++        std::replace(value.begin(), value.end(), '"', '\'');
++        m_source.replace(at, end + 1 - at, value.empty() ? "none" : value);
++    }
++}
++
+ void litehtml::el_svg::set_svg_source(std::string source)
+ {
+     m_source = std::move(source);
+@@ -91,6 +143,7 @@ void litehtml::el_svg::draw(uint_ptr hdc, pixel_t x, pixel_t y, const position*
+ void litehtml::el_svg::compute_styles(bool recursive)
+ {
+     html_tag::compute_styles(recursive);
++    fill_in();
+     ensure_loaded();
+ }
+ 
+diff --git a/src/line_box.cpp b/src/line_box.cpp
+index 0eee662..aee8ce9 100644
+--- a/src/line_box.cpp
++++ b/src/line_box.cpp
+@@ -893,6 +893,12 @@ std::vector<litehtml::line_box_item> litehtml::line_box::finish(bool
+         {
+             // Forcible justify the visually rightmost element to the right edge for right/justify alignment.
+             lbi.pos().x = m_right - lbi.pos().width;
++            // The position is that of the content box: an inline-block also has its own right side within the line.
++            if(type == line_box_item::type_text_part &&
++               !is_one_of(lbi.get_el()->src_el()->css().get_display(), display_inline_text, display_inline))
++            {
++                lbi.pos().x -= lbi.get_el()->content_offset_right();
++            }
+         } else if(shift_x != 0_px)
+         {
+             lbi.pos().x += shift_x;
+diff --git a/src/render_block.cpp b/src/render_block.cpp
+index 0b0b79c..cceedae 100644
+--- a/src/render_block.cpp
++++ b/src/render_block.cpp
+@@ -230,6 +230,19 @@ litehtml::pixel_t litehtml::render_item_block::_render(pixel_t x, pixel_t y,
+ {
+     containing_block_context self_size = calculate_containing_block_context(containing_block_size);
+ 
++    // https://drafts.csswg.org/css-sizing-4/#aspect-ratio: an auto height comes from the width. Content may make it taller.
++    const auto& ratio    = css().get_aspect_ratio();
++    const bool  by_ratio = ratio.has_ratio() && self_size.height.type == containing_block_context::cbc_value_type_auto &&
++                          css().get_height().is_predefined() && !css().get_height().is_intrinsic_sizing() &&
++                          (containing_block_size.size_mode & containing_block_context::size_mode_content) == 0 &&
++                          is_one_of(css().get_display(), display_block, display_inline_block, display_flex,
++                                    display_inline_flex, display_grid, display_inline_grid);
++    if(by_ratio)
++    {
++        self_size.height.value = (self_size.render_width.value + box_sizing_width()) / ratio.value();
++        self_size.height.type  = containing_block_context::cbc_value_type_absolute;
++    }
++
+     // A definite height clamped by min/max-height is the percentage base for the box's children.
+     if(is_one_of(self_size.height.type, containing_block_context::cbc_value_type_absolute,
+                  containing_block_context::cbc_value_type_percentage))
+@@ -337,8 +350,13 @@ litehtml::pixel_t litehtml::render_item_block::_render(pixel_t x, pixel_t y,
+     if(self_size.height.type != containing_block_context::cbc_value_type_auto &&
+        ((containing_block_size.size_mode & containing_block_context::size_mode_content) == 0))
+     {
+-        m_pos.height  = self_size.height;
+-        m_pos.height -= box_sizing_height();
++        const pixel_t content_height  = m_pos.height;
++        m_pos.height                  = self_size.height;
++        m_pos.height                 -= box_sizing_height();
++        if(by_ratio && css().get_overflow_y() == overflow_visible && css().get_min_height().is_auto_or_none())
++        {
++            m_pos.height = std::max(m_pos.height, content_height);
++        }
+     } else if(src_el()->is_block_formatting_context())
+     {
+         // add the floats' height to the block height
+diff --git a/src/render_grid.cpp b/src/render_grid.cpp
+index 421c31b..7f3409d 100644
+--- a/src/render_grid.cpp
++++ b/src/render_grid.cpp
+@@ -639,7 +639,8 @@ namespace litehtml
+         // not a percentage base for row gaps and percentage sized rows.
+         pixel_t stretch_height = height;
+         bool    stretch_rows   = definite_height;
+-        if(!definite_height && self_size.min_height.type == containing_block_context::cbc_value_type_absolute)
++        if(!definite_height && is_one_of(self_size.min_height.type, containing_block_context::cbc_value_type_absolute,
++                                        containing_block_context::cbc_value_type_percentage))
+         {
+             stretch_height = std::max(height, self_size.min_height.value);
+             stretch_rows   = true;
+diff --git a/src/render_item.cpp b/src/render_item.cpp
+index 546d8c2..51a1d13 100644
+--- a/src/render_item.cpp
++++ b/src/render_item.cpp
+@@ -1773,6 +1773,14 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
+         el->m_pos.y -= el_static_offset_y;
+     }
+ 
++    // Opposing insets give a definite height, the base for the percentages of the children (CSS 2.1 10.6.4).
++    const bool inset_height = !css_top.is_predefined() && !css_bottom.is_predefined() && el_height.is_predefined() &&
++                              !el->src_el()->is_replaced();
++    if(inset_height && el->height_dependent(el->src_el()->get_document()->layout_generation()))
++    {
++        need_render = true;
++    }
++
+     if(need_render)
+     {
+         // The width of the element is already resolved against its containing block, so it is
+@@ -1785,7 +1793,7 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
+         position pos     = el->m_pos;
+         auto     context = containing_block_size.new_width(el->m_pos.width + el->box_sizing_width(),
+                                                            containing_block_context::size_mode_exact_width);
+-        if(el->src_el()->centers_in_flow_content())
++        if(inset_height || el->src_el()->centers_in_flow_content())
+         {
+             // Center content in the height resolved from opposing insets.
+             context.height     = {el->m_pos.height + el->box_sizing_height(),
