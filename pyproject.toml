@@ -1,0 +1,8 @@
+# Settings for ruff, which formats and checks the Python tools: make format, make lint
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = ["deps", "build", "out"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]

@@ -1,0 +1,13 @@
+BasedOnStyle: LLVM
+ColumnLimit: 100
+IndentWidth: 2
+SortIncludes: Never
+IncludeBlocks: Preserve
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortEnumsOnASingleLine: true
+AlwaysBreakTemplateDeclarations: Yes
+InsertBraces: true
+SeparateDefinitionBlocks: Always

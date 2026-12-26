@@ -1,0 +1,15 @@
+# Downloaded by tools/build/fetch-deps.sh
+/deps
+node_modules/
+
+# Build products
+/build/
+/out/
+
+# Editors and systems
+.DS_Store
+.idea/
+.vscode/
+*.swp
+__pycache__/
+compile_commands.json

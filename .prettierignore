@@ -1,0 +1,13 @@
+build
+deps
+out
+node_modules
+package-lock.json
+src/pages/demos/vue.js
+src/pages/demos/preact.js
+src/pages/demos/hooks.js
+src/pages/demos/htm.js
+# prose is written by hand
+*.md
+# Written by the store's own tool
+spappstore.json

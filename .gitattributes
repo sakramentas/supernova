@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.png binary
+*.mp4 binary
+*.ttf binary
+*.zip binary
+*.patch -text
+src/pages/demos/vue.js linguist-vendored
+src/pages/demos/preact.js linguist-vendored
+src/pages/demos/hooks.js linguist-vendored
+src/pages/demos/htm.js linguist-vendored
