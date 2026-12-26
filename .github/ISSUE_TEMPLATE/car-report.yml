@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Reports from cars are the most valuable thing you can give this project. Please leave out number plates, addresses and names in photos.
+        Reports from cars are the most valuable thing you can give this project, above all from cars with IHU 3.0 or 3.1, where nobody has tried it yet. Please leave out number plates, addresses and names in photos.
   - type: input
     id: car
     attributes:

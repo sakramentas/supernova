@@ -72,6 +72,8 @@ deps/venv/bin/python tools/simulator/scenarios.py install update  # only these
 | `update` | a site app from an older version gets the new one and keeps its data |
 | `no-network-rules` | a unit with another firewall |
 
+`CPU=a9` before the command takes the processor of an IHU 3.0, which is older than that of the 3.2 and lacks some instructions. Run at least `start`, `site`, `video` and `install` with it before a release.
+
 Logs, pictures and the unit's drives are in `out/scenarios/NAME`. Continuous integration does not run them, because they need the internet and a computer with even speed. Run them before a release, and after changes in `src/host` or `src/platform`.
 
 ### A unit with faults

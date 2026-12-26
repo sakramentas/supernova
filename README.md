@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/sakramentas/supernova/actions/workflows/ci.yml"><img src="https://github.com/sakramentas/supernova/actions/workflows/ci.yml/badge.svg" alt="Checks"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-7738ED" alt="Licence: MIT"></a>
-  <img src="https://img.shields.io/badge/IHU-3.2-DF459D" alt="Head unit: IHU 3.2">
+  <img src="https://img.shields.io/badge/tested%20on-IHU%203.2-DF459D" alt="Tested on IHU 3.2">
 </p>
 
 | Home | A site as an app | The same app, bar hidden | Favorites |
@@ -50,7 +50,9 @@ What it cannot do: play Netflix and other protected films (DRM), play YouTube (n
 
 ## Install
 
-You need a car with **IHU 3.2** and [Homebrew](https://github.com/aaayd/SPAppstore), the community's app store for these head units.
+You need a Volvo with Sensus and [Homebrew](https://github.com/aaayd/SPAppstore), the community's app store for its head unit (IHU).
+
+**Which head units?** Supernova has been tested in a car with **IHU 3.2**. The others, **3.0 and 3.1, still need somebody to try them**. It may well work there: Supernova is built for the older processor of the 3.0 too, and runs on it in our simulator. [Read this first](docs/user-guide.md#ihu-30-and-31), and please [tell us](https://github.com/sakramentas/supernova/issues/new?template=car-report.yml) how it went.
 
 1. In Homebrew, open **Repositories**, tap **Add repository** and type `sakramentas/supernova`.
 2. Open **Apps**, choose **Supernova** and tap **Install**.
@@ -64,9 +66,10 @@ Supernova is **experimental**. We say exactly how far each part has been proven:
 
 | Part | Proven in |
 |---|---|
-| Opening sites, turning a site into an app | one car with IHU 3.2 (version 0.4.0) |
+| Opening sites, turning a site into an app | a car with IHU 3.2 (version 0.4.0) |
 | React sites, sign-in, video, the new design | the simulator of the head unit, not yet in a car |
-| IHU 3.0 and 3.1, other cars | nothing. Do not install it there |
+| IHU 3.0 | the simulator, with the processor of that unit. Not yet tried in a car |
+| IHU 3.1 | not tried yet |
 
 Did you try it in a car? [Tell us how it went](https://github.com/sakramentas/supernova/issues/new?template=car-report.yml). A report from a car is worth more than any test here.
 

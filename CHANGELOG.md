@@ -14,6 +14,7 @@ All notable changes, newest first. The format follows [Keep a Changelog](https:/
 - **Update** on the Favorites tab gives an installed site app the new version, and a new name or icon if you like. Sign-ins stay.
 - A setting for the language that sites are asked for.
 - Lists of opened videos and channel lists.
+- The store offers it for IHU 3.0 and 3.1 too. It runs in the simulator with the processor of the 3.0; nobody has tried it in such a car yet.
 - Documentation, contribution guide, continuous integration.
 
 ### Changed

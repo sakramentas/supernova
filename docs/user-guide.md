@@ -58,6 +58,16 @@ The car lets connections out only over **https on port 443**. Many IPTV lists us
 | Sending files, tabs, downloads | not there yet |
 | Videos in H.265 or AV1, or larger than 1280 × 736 | the processor is too slow for them |
 
+## IHU 3.0 and 3.1
+
+Supernova has been tested in a car with IHU 3.2. Nobody has tried it on a 3.0 or 3.1 yet, and we would like to know.
+
+**What speaks for it:** it is built for the older processor of the 3.0 as well, and in our simulator it opens sites, plays video and installs site apps with that processor. Which processor the 3.1 has, we do not know.
+
+**What to be careful about:** some owners of a 3.0 or 3.1 have reported units that kept restarting after they had installed an *old version of Homebrew* (1.1.3 or older). So first read [what Homebrew says about your unit](https://github.com/aaayd/SPAppstore#readme), and go on only if Homebrew itself runs well there. Supernova has no program that starts with the car. If it does not open, remove it with Homebrew.
+
+It opened, or it did not? Both help the next person: [tell us](https://github.com/sakramentas/supernova/issues/new?template=car-report.yml).
+
 ## When something goes wrong
 
 - **A site does not open.** The page says whether it is more likely the signal or Supernova, with a line of small print. A photo of that page helps a lot in a [site report](https://github.com/sakramentas/supernova/issues/new?template=site-report.yml).

@@ -31,7 +31,7 @@ What we would like to do, roughly in this order. Nothing here is a promise. If s
 
 - **The head unit's language and night setting** as defaults. [AYastrebov's showcase](https://github.com/AYastrebov/sensus-slint) reads both.
 - **Films from a USB stick.** Sticks appear as folders named `\UH…`; the same author's file manager reads them.
-- **Older units.** The IHU 3.0 has an older processor (Cortex-A9) without some instructions that our compiler uses. The engine would have to be built for it, and somebody with such a car would have to try it.
+- **IHU 3.0 and 3.1.** Supernova is built for the older processor of the 3.0 (Cortex-A9) as well, and runs on it in the simulator. What is missing is somebody who tries it in such a car and tells us.
 
 ## For people
 

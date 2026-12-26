@@ -39,6 +39,9 @@ SITE = "https://packagist.org/"
 # On a slow or busy computer everything takes longer: SLOWER=2 doubles all times.
 SLOWER = float(os.environ.get("SLOWER", "1"))
 
+# a15: the processor of an IHU 3.2. a9: the older one of an IHU 3.0.
+CPU = os.environ.get("CPU", "a15")
+
 
 @dataclass
 class Unit:
@@ -221,7 +224,7 @@ def run(name: str, scenario: Scenario) -> list[str]:
     end = scenario.seconds * SLOWER
     command = ["xvfb-run", "-a", "-s", "-screen 0 1024x1280x24", sys.executable]
     command += [ROOT / "tools/simulator/simulate.py", unit.app(number) / "app/web.exe"]
-    command += ["--id", hex(number), "--root", unit.drives, "--cpu", "a15", "--state", "0.5,4"]
+    command += ["--id", hex(number), "--root", unit.drives, "--cpu", CPU, "--state", "0.5,4"]
     for second, x, y in scenario.taps:
         command += ["--tap", f"{second * SLOWER},{x},{y}"]
         command += ["--shot", f"{second * SLOWER - 0.5},{folder}/{second:g}s.png"]

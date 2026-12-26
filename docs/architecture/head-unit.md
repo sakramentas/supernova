@@ -15,7 +15,7 @@ If you learn something in a car, please write it down where the code depends on 
 
 | | |
 |---|---|
-| System | Windows Embedded Compact 7 ("Windows CE") on an ARM processor, unit software IHU 3.2 |
+| System | Windows Embedded Compact 7 ("Windows CE") on an ARM processor. IHU 3.2: Cortex-A15, tested in a car. IHU 3.0: Cortex-A9, tested in the simulator. IHU 3.1: not known |
 | Screen | 768 × 1024 pixels, upright |
 | User interface | Qt 5.1 with QML |
 | Graphics | OpenGL ES 2 |
