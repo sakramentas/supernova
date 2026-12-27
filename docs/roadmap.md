@@ -22,7 +22,7 @@ What we would like to do, roughly in this order. Nothing here is a promise. If s
 - `iframe`, and with it captchas and embedded players
 - `WebSocket`
 - `@font-face`: many sites have their icons in a font of their own
-- More Canvas 2D operations, WebGL and a compositor for moving map tiles
+- WebGL, the rest of Canvas 2D (`Path2D`, patterns, shadows) and a compositor for moving map tiles
 - Subtitles; changing the quality of a stream when the connection gets worse
 - YouTube: its embeddable player starts in our engine, but it needs `MediaSource` and a declared identity of the app
 

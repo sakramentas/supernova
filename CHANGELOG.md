@@ -4,6 +4,27 @@ All notable changes, newest first. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.7.4] – 2026-12-27
+
+*Simulator only.*
+
+### Fixed
+
+- **Many pages could not be scrolled in 0.7.2 and 0.7.3.** A page may keep the finger for itself, as a map does. Those versions also believed pages that say so for the whole document by habit; every browser ignores that.
+- Under a fixed bar, an open menu or a wide shadow was cut off after a few lines.
+- On a map or a game, a site app's hidden toolbar could not be brought back. A pull from the upper edge of the page does it now.
+- Workers failed in most sites: they had no timers, no console and 16 ms for an answer. They have two seconds now, and an error in one no longer ends it.
+- Texts written with several calls of `document.write` appeared in reverse order.
+
+### Added
+
+- Canvas: gradients, dashed lines, line ends, ellipses, rounded rectangles and the even-odd rule. Chart.js and ECharts draw their charts.
+
+### Changed
+
+- The log has one line about the frames in ten seconds instead of ten, so that a film does not fill it.
+- The list no longer offers the package of 0.7.1. By mistake it had been built with unfinished changes that are not in the source of that version.
+
 ## [0.7.3] – 2026-12-27
 
 *Desktop and simulator only.*
@@ -170,9 +191,10 @@ Video:
 
 - First version: HTML, CSS and JavaScript on the head unit.
 
-[unreleased]: https://github.com/sakramentas/supernova/compare/v0.7.3...main
+[unreleased]: https://github.com/sakramentas/supernova/compare/v0.7.4...main
+[0.7.4]: https://github.com/sakramentas/supernova/releases/tag/v0.7.4
 [0.7.3]: docs/releases/0.7.3.md
 [0.7.2]: docs/releases/0.7.2.md
-[0.7.1]: https://github.com/sakramentas/supernova/releases/tag/v0.7.1
+[0.7.1]: docs/releases/0.7.1.md
 [0.7.0]: https://github.com/sakramentas/supernova/releases/tag/v0.7.0
 [0.6.0]: https://github.com/sakramentas/supernova/commits/e8a4737
