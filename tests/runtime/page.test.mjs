@@ -36,6 +36,18 @@ describe('a page', { concurrency: 2 }, () => {
     );
 
     logs(
+      'what document.write brings stays in the order of the calls, and its scripts run',
+      `<!doctype html><p>a</p><script>
+         for (const word of ['b', 'c', 'd']) document.write('<p>' + word + '</p>');
+         document.write('<script>console.log("written")<\\/script>', '<p>e</p>');
+       </script><p>f</p><script>
+         document.write('<p>g</p>');
+         setTimeout(() => console.log(...[...document.querySelectorAll('p')].map(p => p.textContent)), 100);
+       </script>`,
+      ['written', 'a b c d e f g'],
+    );
+
+    logs(
       'an element with position: fixed keeps its place, and the page hears of the scrolling once',
       `<!doctype html><style>* { margin: 0 }</style>
        <p id=bar style="position: fixed; top: 10px; height: 40px">bar</p>

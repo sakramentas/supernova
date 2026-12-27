@@ -10,14 +10,28 @@ import { page } from '../page/state.js';
 import { currentScript } from '../page/scripts.js';
 import { defineMembers } from './define.js';
 
+/** Script → the last node that it has written @type {WeakMap<Element, Node>} */
+const lastWritten = new WeakMap();
+
 /**
- * What document.write brings comes after the script that writes it, or at the end of the page.
- * linkedom has the whole document already, so nothing can be put into the parser's input.
+ * What document.write brings comes after the script that writes it, in the order of the calls, or
+ * at the end of the page. linkedom has the whole document already, so nothing can be put into the
+ * parser's input.
  */
-const write = html => {
+const write = (...texts) => {
+  const { document } = page;
   const script = currentScript();
-  if (script) script.insertAdjacentHTML('afterend', html);
-  else page.document.body.insertAdjacentHTML('beforeend', html);
+  const content = document.createRange().createContextualFragment(texts.join(''));
+  const last = content.lastChild;
+  if (!last) return;
+  if (!script?.parentNode) {
+    document.body.append(content);
+    return;
+  }
+  const earlier = lastWritten.get(script);
+  const place = earlier?.parentNode ? earlier : script;
+  place.parentNode.insertBefore(content, place.nextSibling);
+  lastWritten.set(script, last);
 };
 
 export const installDocumentMembers = () => {
@@ -112,6 +126,6 @@ export const installDocumentMembers = () => {
     elementFromPoint: () => null,
     execCommand: () => false,
     write,
-    writeln: write,
+    writeln: (...texts) => write(...texts, '\n'),
   });
 };
