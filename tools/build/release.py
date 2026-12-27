@@ -4,9 +4,10 @@
 
     release.py VERSION FOLDER
 
-FOLDER gets the package and notes.md: the text of docs/releases/VERSION.md, the version's part of
-the changelog, and the package's sum. Stops if anything does not fit together, so that a release
-never shows something else than what the store offers.
+FOLDER gets the package, notes.md and commit.txt. The notes are the text of docs/releases/VERSION.md,
+the version's part of the changelog, and the package's sum. The commit is the one that offered the
+version to cars: that is where the tag belongs, even if main has moved on. Stops if anything does
+not fit together, so that a release never shows something else than what the store offers.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import argparse
 import hashlib
 import json
 import re
+import subprocess
 import sys
 import urllib.request
 from pathlib import Path
@@ -26,16 +28,33 @@ def stop(reason: str) -> None:
     sys.exit(f"release.py: {reason}")
 
 
-def version_of_source() -> str:
-    header = (ROOT / "src/host/version.h").read_text()
-    return re.search(r'SUPERNOVA_VERSION "([^"]+)"', header)[1]
+def git(*arguments: str) -> str:
+    return subprocess.run(
+        ["git", *arguments], cwd=ROOT, check=True, capture_output=True, text=True
+    ).stdout
 
 
 def entry_in_store(version: str) -> dict:
+    """What the store offers now, or as an older version to go back to."""
     app = json.loads((ROOT / "spappstore.json").read_text())["apps"][0]
-    if app["version"] != version:
-        stop(f"the store offers {app['version']}, not {version}: publish the package first")
-    return app
+    for entry in (app, *app.get("versions", [])):
+        if entry["version"] == version:
+            return entry
+    stop(f"the store does not offer {version}: publish the package first")
+
+
+def commit_that_published(version: str, entry: dict) -> str:
+    """The first commit of the main line with this package in spappstore.json."""
+    package = entry["url"].rsplit("/", 1)[1]
+    history = ["log", "--first-parent", "--diff-merges=first-parent", "--reverse", "--format=%H"]
+    commits = git(*history, f"-S{package}", "--", "spappstore.json").split()
+    if not commits:
+        stop(f"no commit offers {package}")
+    header = git("show", f"{commits[0]}:src/host/version.h")
+    source = re.search(r'SUPERNOVA_VERSION "([^"]+)"', header)[1]
+    if source != version:
+        stop(f"the source of {commits[0][:9]}, which offers {version}, is {source}")
+    return commits[0]
 
 
 def download_package(entry: dict, folder: Path) -> None:
@@ -81,14 +100,14 @@ def main() -> None:
     arguments = parser.parse_args()
 
     version = arguments.version
-    if version_of_source() != version:
-        stop(f"the source is {version_of_source()} by now, not {version}")
     entry = entry_in_store(version)
+    commit = commit_that_published(version, entry)
     notes = write_notes(version, entry["sha256"])
     arguments.folder.mkdir(parents=True, exist_ok=True)
     download_package(entry, arguments.folder)
     (arguments.folder / "notes.md").write_text(notes)
-    print(f"{arguments.folder}: Supernova {version}, {entry['size']} bytes, and its notes")
+    (arguments.folder / "commit.txt").write_text(commit)
+    print(f"{arguments.folder}: Supernova {version}, {entry['size']} bytes, for {commit[:9]}")
 
 
 if __name__ == "__main__":

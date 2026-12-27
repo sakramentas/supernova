@@ -4,6 +4,10 @@ All notable changes, newest first. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.7.1] – 2026-12-27
+
+*Simulator only. The mistakes that it repairs were seen in a car.*
+
 ### Fixed
 
 - **A heavy page could end the whole app, and the unit's button then left a black screen** until the car had slept. A log from a car has shown the reason: the engine stopped at 64 MB of memory, although the unit had more than 1400 MB free, and the program ended while its tile was open. The unit does not notice that; it goes on asking an app that is gone.
@@ -18,7 +22,7 @@ All notable changes, newest first. The format follows [Keep a Changelog](https:/
 
 ## [0.7.0] – 2026-12-27
 
-*Simulator only.*
+*Ran in one car with IHU 3.2. A heavy page still left a black screen, and videos were not heard: see 0.7.1.*
 
 ### Added
 
@@ -136,6 +140,7 @@ Video:
 
 - First version: HTML, CSS and JavaScript on the head unit.
 
-[unreleased]: https://github.com/sakramentas/supernova/compare/v0.7.0...main
+[unreleased]: https://github.com/sakramentas/supernova/compare/v0.7.1...main
+[0.7.1]: https://github.com/sakramentas/supernova/releases/tag/v0.7.1
 [0.7.0]: https://github.com/sakramentas/supernova/releases/tag/v0.7.0
 [0.6.0]: https://github.com/sakramentas/supernova/commits/e8a4737

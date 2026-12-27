@@ -28,7 +28,7 @@ Call it *Release 0.8.0*. It changes only this:
 
 1. `src/host/version.h`: `SUPERNOVA_VERSION` for people, and `SUPERNOVA_VERSION_CODE`, a whole number that has to grow, for the store.
 2. `CHANGELOG.md`: what was *Unreleased* gets the number, the date, and a line that says where the version has run: simulator, or which car. An empty *Unreleased* stays above it, and the links at the end get a new line.
-3. The notes in `docs/releases`, a file for each version ([0.7.0](../releases/0.7.0.md) is an example): the few things that matter to somebody with a car, how to update, and what is not proven. It is the upper half of the page on GitHub, so links in it need whole addresses.
+3. The notes in `docs/releases`, a file for each version ([0.7.1](../releases/0.7.1.md) is an example): the few things that matter to somebody with a car, how to update, and what is not proven. It is the upper half of the page on GitHub, so links in it need whole addresses.
 
 Before it is merged, all [simulator scenarios](testing.md#scenarios) pass with the package. Also try the update from the package that cars have now.
 
@@ -40,11 +40,12 @@ make clean && make package        # build/supernova.zip
 
 1. Copy it to the branch `store` as `packages/0x000000E3-VERSION.zip`, commit, push.
 2. In a pull request, *Publish 0.8.0 for cars*, add an entry to `spappstore.json` with address, size and SHA-256 sum of the file. Move the entry before it into `versions`, so that people can go back.
+   When the release is urgent and small, both pull requests may be one with two commits: the package is then built from the first of them.
 3. Merge it, and check the list with the store's own tool, [`repo-tool.py check`](https://github.com/aaayd/SPAppstore).
 
 ## 3. The page on GitHub
 
-On GitHub: [Actions → Release](https://github.com/sakramentas/supernova/actions/workflows/release.yml) → *Run workflow*, and type the version. It downloads the package that cars get, compares its sum with the list, puts the notes and the changelog together, tags `main` and publishes the page. If something does not fit together, it stops and says what. Run it before the next change is merged, because it tags `main` as it is then.
+On GitHub: [Actions → Release](https://github.com/sakramentas/supernova/actions/workflows/release.yml) → *Run workflow*, and type the version. It downloads the package that cars get, compares its sum with the list, puts the notes and the changelog together, tags the commit that offered the version to cars and publishes the page. If something does not fit together, it stops and says what. It does not matter if `main` has moved on in the meantime.
 
 To see the page before, run the same here:
 

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: The version that the store offers now, such as 0.7.0
+        description: A version that the store offers, such as 0.7.0
         required: true
 
 permissions:
@@ -23,15 +23,17 @@ jobs:
       VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # to find the commit that offered the version to cars
 
       - name: Collect the package and the notes
         run: python3 tools/build/release.py "$VERSION" out/release
 
-      - name: Tag this commit and publish the release
+      - name: Tag that commit and publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "v$VERSION" out/release/*.zip \
-            --target "$GITHUB_SHA" \
+            --target "$(cat out/release/commit.txt)" \
             --title "Supernova $VERSION" \
             --notes-file out/release/notes.md
