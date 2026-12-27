@@ -365,6 +365,67 @@ NATIVE_FUNCTION(site_apps) {
 
 /* ---- scripts ---- */
 
+NATIVE_FUNCTION(canvas) {
+  const int id = to_int(context, arguments[0]);
+  const JsString op(context, arguments[1]);
+  const JsString color(context, arguments[3]);
+  int64_t count = 0;
+  float values[6] = {};
+  if (id < 1 || JS_GetLength(context, arguments[2], &count) < 0 || count < 0 || count > 6) {
+    return JS_FALSE;
+  }
+  for (int i = 0; i < count; ++i) {
+    const JsValue value(context, JS_GetPropertyUint32(context, arguments[2], i));
+    double number;
+    if (JS_ToFloat64(context, &number, value.get()) || !std::isfinite(number) ||
+        fabs(number) > 16384) {
+      return JS_FALSE;
+    }
+    values[i] = (float)number;
+  }
+  double opacity, width;
+  if (JS_ToFloat64(context, &opacity, arguments[5]) ||
+      JS_ToFloat64(context, &width, arguments[6]) ||
+      !(opacity >= 0 && opacity <= 1 && width > 0 && width <= 1024)) {
+    return JS_FALSE;
+  }
+  const Bytes bytes(context, arguments[4]);
+  auto &engine = engine_of(context);
+  const auto result = engine.view.canvas(id, op.c_str(), values, color.c_str(), (float)opacity,
+                                         (float)width, bytes.data, bytes.size);
+  if (result == CanvasResult::Changed) {
+    engine.presenter.request_repaint();
+  }
+  return JS_NewBool(context, result != CanvasResult::Error);
+}
+
+NATIVE_FUNCTION(worker_turn) {
+  auto &engine = engine_of(context);
+  const int id = to_int(context, arguments[0]);
+  if (id <= 0) {
+    return JS_NULL;
+  }
+  const bool start = JS_IsString(arguments[2]);
+  for (ScriptWorker &worker : engine.script.workers) {
+    if (worker.id != (start ? 0 : id)) {
+      continue;
+    }
+    if (JS_IsNull(arguments[1])) {
+      worker.close();
+      return JS_UNDEFINED;
+    }
+    if (start) {
+      if (!JS_IsString(arguments[1])) {
+        return JS_NULL;
+      }
+      const JsString init(context, arguments[2]);
+      return worker.step(context, engine, id, arguments[1], init.c_str(), init.size());
+    }
+    return worker.step(context, engine, id, arguments[1], nullptr, 0);
+  }
+  return JS_NULL;
+}
+
 NATIVE_FUNCTION(eval_script) {
   const JsString source(context, arguments[0]);
   const JsString name(context, arguments[1]);
@@ -440,6 +501,7 @@ const NativeFunction NATIVE_FUNCTIONS[] = {
     {"lowerCss", lower_css, 1},
     /* setImage(url, bytes): the answer to the hook imageWanted; no bytes: there is no such image */
     {"imageInfo", image_info, 1},
+    {"canvas", canvas, 7},
     {"setImage", set_image, 2},
     /* elementBox(node) → [x, y, width, height] in the viewport, or null if it is not shown. Lays
      * the page out first if it has changed */
@@ -507,6 +569,11 @@ const NativeFunction NATIVE_FUNCTIONS[] = {
     /* evalScript(source, name, isModule) → false if it threw. The page's scripts run through this
      * one by one, so that an error in one does not end the others */
     {"evalScript", eval_script, 3},
+    /* workerTurn(id, source or message or null to close, optional bootstrap) → messages or null on
+     * failure
+     */
+    {"workerTurn", worker_turn, 3},
+    {"copyMessage", copy_worker_message, 2},
     /* finishImport(base, name, token): the answer to the hook importModule, as soon as the module
      * can be loaded */
     {"finishImport", finish_import, 3},

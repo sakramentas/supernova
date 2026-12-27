@@ -47,6 +47,17 @@ export const installDocumentMembers = () => {
   };
   defineMembers(globalThis.Document.prototype, {
     implementation,
+    get styleSheets() {
+      const sheets = [];
+      for (const owner of this.querySelectorAll('style,link[rel="stylesheet"]')) {
+        if (!owner.sheet) continue;
+        const sheet = owner.sheet;
+        sheet.ownerNode = owner;
+        sheets.push(sheet);
+      }
+      sheets.item = index => sheets[index] || null;
+      return sheets;
+    },
     createExpression,
     createNSResolver: xpath.createNSResolver,
     evaluate(expression, context, resolver = null, type = 0, result = null) {

@@ -4,6 +4,7 @@
 // XMLHttpRequest, scripts, style sheets and pictures all come through here.
 import { native } from '../native.js';
 import { page } from '../page/state.js';
+import { objectFor } from './object-urls.js';
 import { isBuiltInUrl } from './addresses.js';
 
 /**
@@ -50,7 +51,12 @@ const decodeDataUrl = url => {
 export const request = (method, url, headers, body, allowCached) =>
   new Promise((resolve, reject) => {
     if (isBuiltInUrl(url)) resolve(readBuiltInFile(url));
-    else if (url.startsWith('data:')) resolve(decodeDataUrl(url));
+    else if (url.startsWith('blob:')) {
+      const blob = objectFor(url);
+      if (!blob) reject(new TypeError('Unknown object URL'));
+      else
+        resolve({ status: 200, headers: 'content-type: ' + blob.type, body: blob._bytes.slice(0) });
+    } else if (url.startsWith('data:')) resolve(decodeDataUrl(url));
     else {
       const id = ++lastId;
       pending.set(id, { resolve, reject });

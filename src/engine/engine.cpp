@@ -89,6 +89,7 @@ void Engine::load(int serial, const char *url, const char *html, unsigned size, 
   const bool is_error_page = kind == LOAD_ERROR_PAGE;
   const Navigation::Arrival arrival = navigation.arrive(url, is_error_page);
   script.end_page();
+  view.clear_canvases();
   if (navigation.is_waiting_for_page()) {
     navigation.stop(); // the old page's farewell has asked for another one: too late
   }

@@ -351,11 +351,11 @@ describe('a page', { concurrency: 2 }, () => {
     );
 
     logs(
-      'a <canvas> is there, but nothing can be drawn on it',
+      'a canvas supports 2D contexts and declines WebGL',
       `<!doctype html><canvas id=c></canvas><script>
-         console.log(c instanceof HTMLCanvasElement, c.getContext('2d'));
+         console.log(c instanceof HTMLCanvasElement, c.getContext('2d') instanceof CanvasRenderingContext2D, c.getContext('webgl'));
        </script>`,
-      ['true null'],
+      ['true true null'],
     );
 
     logs(

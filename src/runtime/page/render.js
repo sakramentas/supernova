@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //
 // Draws the page: writes the document as HTML and hands it to the engine, which lays it out and
-// paints it. This happens after every change, so nothing in the loops below may be expensive.
+// paints it. Text-only updates can skip this walk. Canvas pixels stay in the engine.
 //
 // The HTML differs from the page's own in these points:
 //   - elements have their number (data-n), by which the engine names them (dom/node-numbers.js);
@@ -11,6 +11,7 @@
 //   - our own dialogs stand at the end of the body.
 import { END, NEXT, START, VALUE } from 'linkedom-symbols';
 import { native } from '../native.js';
+import { canvasId } from '../dom/canvas.js';
 import { typedTextOf } from '../dom/form-fields.js';
 import {
   beginRendering,
@@ -102,12 +103,20 @@ const replacementAttributes = (element, style) => {
   return `data-n="${registerElement(element)}" class="${className}" style="${styles}"`;
 };
 
-/** Scripts cannot draw on a canvas here (getContext returns null), but it takes its place. */
-const renderCanvas = canvas => {
-  const width = canvas.getAttribute('width') || 300;
-  const height = canvas.getAttribute('height') || 150;
-  const style = `display:inline-block;background:#000;width:${width}px;height:${height}px`;
-  return `<div ${replacementAttributes(canvas, style)}></div>`;
+const writeCanvas = (html, canvas) => {
+  const id = canvasId(canvas);
+  html.push(
+    '<canvas data-n="',
+    registerElement(canvas),
+    '" width="',
+    canvas.width,
+    '" height="',
+    canvas.height,
+    '"',
+  );
+  if (id) html.push(' src="canvas:', id, '"');
+  writeAttributes(html, canvas, ['src', 'width', 'height']);
+  html.push('></canvas>');
 };
 
 /** A page within the page cannot be shown: in its place is a card that leads there. */
@@ -198,7 +207,7 @@ const writeElement = (html, sheets, element) => {
       addSheets(sheets, element, sheetsOfLink(element));
       return false;
     case 'canvas':
-      html.push(renderCanvas(element));
+      writeCanvas(html, element);
       return false;
     case 'iframe':
       html.push(renderFrame(element));

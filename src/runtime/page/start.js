@@ -2,6 +2,7 @@
 //
 // A page begins: its document is made, the global object becomes its window, and its scripts run.
 import { parseHTML } from 'linkedom';
+import { installCanvas } from '../dom/canvas.js';
 import { installDisclosure } from '../dom/disclosure.js';
 import { installDocumentMembers } from '../dom/document-members.js';
 import { completeStructure } from '../dom/document-structure.js';
@@ -43,6 +44,7 @@ const installMembers = standsForMedia => {
   installWindow();
   installGeometry();
   installImages();
+  installCanvas();
   installInteraction();
   installHandlerProperties();
   installMedia(standsForMedia);

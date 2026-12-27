@@ -30,6 +30,15 @@ Image *ImageStore::find(const std::string &url) {
   if (url.empty()) {
     return nullptr;
   }
+  if (url.compare(0, 7, "canvas:") == 0) {
+    const int id = atoi(url.c_str() + 7);
+    for (auto &slot : canvases_) {
+      if (id > 0 && slot.id == id) {
+        return &slot.image;
+      }
+    }
+    return nullptr;
+  }
   const auto known = images_.find(url);
   if (known != images_.end()) {
     known->second.last_document = document_;

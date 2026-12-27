@@ -9,6 +9,7 @@
 #pragma once
 
 #include "engine/script/js_values.h"
+#include "engine/script/worker.h"
 
 #include <cstddef>
 #include <initializer_list>
@@ -35,6 +36,8 @@ public:
 
   /* There is a page with scripts. False until the first one has come. */
   bool is_running() const { return context_ != nullptr; }
+
+  ScriptWorker workers[2];
 
   JSContext *context() const { return context_; }
 

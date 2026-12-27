@@ -85,6 +85,9 @@ void ScriptContext::abandon_page() {
 }
 
 void ScriptContext::drop_context() {
+  for (auto &worker : workers) {
+    worker.close();
+  }
   JS_FreeValue(context_, hooks_);
   hooks_ = JS_UNDEFINED;
   JS_FreeValue(context_, JS_GetException(context_)); /* it may hold on to the whole page */
@@ -233,6 +236,9 @@ void ScriptContext::start_time_limit() {
 void ScriptContext::stop_page_scripts() {
   log_line(engine_.host, "[engine] this page does not end: its scripts are stopped for good");
   page_scripts_are_stopped_ = true;
+  for (auto &worker : workers) {
+    worker.close();
+  }
   start_time_limit();
   call("stopPageScripts", {JS_NewBool(context_, engine_.page.layout_is_hopeless)});
 }

@@ -40,6 +40,8 @@
  *   [width, height, how far it is scrolled down, height of the document]
  * @property {(y: number) => void} scrollTo
  *   Scrolls the document. Calls the renderDocument hook first.
+ * @property {(id: number, op: string, args: number[], color: string, data: ArrayBuffer|null,
+ *   alpha: number, width: number) => boolean} canvas
  * @property {(url: string) => (number[] | null)} imageInfo
  *   Decoded width and height, [0, 0] on error, null while pending.
  * @property {(url: string, bytes: ArrayBuffer | null) => void} setImage
@@ -91,6 +93,8 @@
  *   The installed site apps and the progress of the last order, as JSON (engine_api.h).
  *
  * Scripts
+ * @property {(id: number, input: unknown, init: string|null) => unknown[]|null} workerTurn
+ * @property {(data: unknown, transfer: ArrayBuffer[]) => unknown} copyMessage
  * @property {(code: string, name: string, isModule: 0 | 1) => boolean} evalScript
  *   Runs a script of the page. An error in it is logged by the engine and does not come here;
  *   the answer is then false.

@@ -59,6 +59,19 @@ public:
   const Image *completed_image(const std::string &url) const { return images_.completed(url); }
   enum class Change { Snapshot, Paint, Layout };
   Change replace_words(const std::vector<std::pair<int, std::string>> &words);
+
+  void clear_canvases() { images_.clear_canvases(); }
+
+  CanvasResult canvas(int id, const char *op, const float *values, const char *color, float opacity,
+                      float line_width, unsigned char *pixels, size_t length) {
+    const auto result = images_.canvas(id, op, values, color, opacity, line_width, pixels, length);
+    if (result == CanvasResult::Changed) {
+      bands_.page_changed();
+      layers_.invalidate();
+    }
+    return result;
+  }
+
   bool set_image(const std::string &url, const void *data, unsigned size);
 
   float document_height() const { return doc_ ? (float)doc_->height() : 0; }
