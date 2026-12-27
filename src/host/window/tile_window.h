@@ -76,4 +76,5 @@ private:
   unsigned sample_start_ = 0;
   unsigned sample_frames_ = 0;
   unsigned worst_gap_ = 0;
+  unsigned frames_logged_at_ = 0;
 };

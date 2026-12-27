@@ -34,6 +34,9 @@ constexpr int BLANK_BEATS_MAX = 10 * BEATS_PER_SECOND; // after that it settles 
 // So long we wait for Qt to show a picture before we make the next one anyway
 constexpr int WAITING_BEATS_MAX = BEATS_PER_SECOND;
 
+// At most one line about the frames in this time
+constexpr unsigned FRAME_LOG_PAUSE_MS = 10000;
+
 bool is_visible_state(unsigned state) {
   return state == TILE_OPEN || state == TILE_FULL_SCREEN;
 }
@@ -146,8 +149,12 @@ void TileWindow::frame_swapped() {
       worst_gap_ = gap;
     }
     if (now - sample_start_ >= 1000) {
-      ihu_log(L"[frames] %u swap intervals in %u ms, longest %u ms", sample_frames_ - 1,
-              now - sample_start_, worst_gap_);
+      // Not every second: the log has room for a limited number of lines, and a film is long.
+      if (now - frames_logged_at_ >= FRAME_LOG_PAUSE_MS) {
+        ihu_log(L"[frames] %u swap intervals in %u ms, longest %u ms", sample_frames_ - 1,
+                now - sample_start_, worst_gap_);
+        frames_logged_at_ = now;
+      }
       sample_frames_ = 0;
     }
   }
