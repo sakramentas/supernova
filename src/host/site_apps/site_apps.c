@@ -3,6 +3,7 @@
 #include "host/host.h"
 #include "host/site_apps/installed.h"
 #include "host/site_apps/installer.h"
+#include "host/site_apps/launcher_icons.h"
 #include "host/site_apps/package.h"
 #include "host/site_apps/places.h"
 #include "host/site_apps/progress.h"
@@ -37,24 +38,6 @@ static int remove_app(unsigned id) {
     }
   }
   return result;
-}
-
-/* QtArbiter writes the pictures for the unit's list of apps. If one is missing, this does it. */
-static void write_missing_launcher_icon(const SiteApp *app, int which) {
-  wchar_t path[SITE_APP_PATH_SIZE];
-  DWORD written = 0;
-  place_of_launcher_icon(path, app->id, which);
-  if (ihu_file_exists(path)) {
-    return;
-  }
-  HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
-  if (file == INVALID_HANDLE_VALUE) {
-    ihu_log(L"[site app] %s: error %u", path, GetLastError());
-    return;
-  }
-  WriteFile(file, app->icons[0], app->icon_sizes[0], &written, 0);
-  CloseHandle(file);
-  ihu_log(L"[site app] %s was missing: %u of %u bytes", path, written, app->icon_sizes[0]);
 }
 
 /* The installer has not made the new app, but nothing is wrong with the package. */
@@ -92,9 +75,7 @@ static int install_app(const SiteApp *app, int is_new) {
     result = install_without_installer(app, result);
   }
   if (result == SITE_APP_DONE || result == SITE_APP_AFTER_RESTART) {
-    for (int i = 0; i < LAUNCHER_ICONS; i++) {
-      write_missing_launcher_icon(app, i);
-    }
+    launcher_icons_repair(app->id, app->icons[0], app->icon_sizes[0]); /* if any is missing */
   } else if (result != SITE_APP_ERROR_NO_ANSWER) { /* else the installer may still be at work */
     DeleteFileW(package);
   }

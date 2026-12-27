@@ -1,3 +1,32 @@
+diff --git a/include/litehtml/css_selector.h b/include/litehtml/css_selector.h
+index ce1604a..1ca26b3 100644
+--- a/include/litehtml/css_selector.h
++++ b/include/litehtml/css_selector.h
+@@ -200,6 +200,8 @@ namespace litehtml
+ 
+         selector_specificity       m_specificity;
+         int                        m_order = 0;
++        // Part of the stylesheet that the rule stands in, see css::begin_part().
++        int                        m_part = 0;
+         css_selector::ptr          m_left;
+         css_element_selector       m_right;
+         css_combinator             m_combinator = combinator_descendant;
+diff --git a/include/litehtml/css_tokenizer.h b/include/litehtml/css_tokenizer.h
+index a7e9e46..4b0fd65 100644
+--- a/include/litehtml/css_tokenizer.h
++++ b/include/litehtml/css_tokenizer.h
+@@ -186,6 +186,11 @@ namespace litehtml
+     using css_token_vector = std::vector<css_token>;
+     std::string get_repr(const css_token_vector& tokens, int index = 0, int count = -1, bool insert_spaces = false);
+ 
++    // The zoom of the page. All absolute lengths (px, pt, cm...) are multiplied by it when they are read, so
++    // everything after the tokenizer counts in pixels of the window. Style sheets and documents have to be read
++    // again after a change.
++    extern float absolute_length_scale;
++
+     class css_tokenizer
+     {
+       public:
 diff --git a/include/litehtml/css_values.h b/include/litehtml/css_values.h
 index 2f329b7..6f2738f 100644
 --- a/include/litehtml/css_values.h
@@ -22,6 +51,33 @@ index 2f329b7..6f2738f 100644
          list_style_type_armenian,
          list_style_type_cjk_ideographic,
          list_style_type_decimal,
+diff --git a/include/litehtml/document.h b/include/litehtml/document.h
+index 042f972..cce34bb 100644
+--- a/include/litehtml/document.h
++++ b/include/litehtml/document.h
+@@ -346,6 +346,7 @@ namespace litehtml
+         std::shared_ptr<element> get_scrollable_ancestor(const std::shared_ptr<element>& el) const;
+ 
+         GumboOutput* parse_html(estring str);
++        void         split_text(const char* text, const std::function<void(const std::shared_ptr<element>&)>& on_element);
+         void         create_node(void* gnode, elements_list& elements, bool parseTextNode, bool process_root,
+                                  const std::string* source);
+         std::shared_ptr<element> create_gumbo_element(void* gnode, bool& parseTextNode, const std::string* source);
+diff --git a/include/litehtml/el_space.h b/include/litehtml/el_space.h
+index 778bb1d..a688ead 100644
+--- a/include/litehtml/el_space.h
++++ b/include/litehtml/el_space.h
+@@ -14,6 +14,10 @@ namespace litehtml
+         bool is_break() const override;
+         bool is_space() const override;
+ 
++        // The text holds a whole run of white space. If the style wants to see each character of it, the parent
++        // replaces this element by these, one for each character.
++        std::vector<element::ptr> split_run() const;
++
+         std::string dump_get_name() override;
+     };
+ } // namespace litehtml
 diff --git a/include/litehtml/el_svg.h b/include/litehtml/el_svg.h
 index 1cb6c1b..37f5406 100644
 --- a/include/litehtml/el_svg.h
@@ -34,6 +90,360 @@ index 1cb6c1b..37f5406 100644
  
        public:
          explicit el_svg(const document::ptr& doc);
+diff --git a/include/litehtml/html_tag.h b/include/litehtml/html_tag.h
+index 5f87329..6d551da 100644
+--- a/include/litehtml/html_tag.h
++++ b/include/litehtml/html_tag.h
+@@ -194,6 +194,9 @@ namespace litehtml
+         virtual void apply_placeholder_style(const style& style);
+ 
+       private:
++        void split_space_runs();
++        // Adds this element to the filter or removes it.
++        void change_filter(ancestor_filter& filter, void (ancestor_filter::*change)(uint32_t)) const;
+         void handle_counter_properties();
+     };
+ 
+diff --git a/include/litehtml/render_item.h b/include/litehtml/render_item.h
+index 470db68..02a8584 100644
+--- a/include/litehtml/render_item.h
++++ b/include/litehtml/render_item.h
+@@ -41,6 +41,12 @@ namespace litehtml
+     // The shift of every atom, keyed by the item that owns it.
+     using fragment_shifts = std::unordered_map<const render_item*, std::vector<fragment_shift>>;
+ 
++    // Asked for every box that is laid out. Once it says yes, the boxes that are left get no size,
++    // so that the layout ends soon. It has to go on saying yes until then.
++    extern bool (*layout_must_stop)();
++    // Set when that has happened.
++    extern bool layout_was_stopped;
++
+     struct grid_inherited_axis
+     {
+         std::vector<pixel_t> sizes;
+@@ -117,10 +123,13 @@ namespace litehtml
+             litehtml::margins        border_box;
+             pixel_t                  result = 0_px;
+         };
+-        static constexpr int layout_entries_count = 2;
++        // Nested flex and grid containers ask for more than a dozen different layouts of the same
++        // item. Each one that is forgotten doubles the work for every level below it, so there is
++        // room for all of them; most items need no more than two or three.
++        static constexpr int max_layout_entries = 32;
+         struct layout_cache
+         {
+-            layout_entry entries[layout_entries_count];
++            std::vector<layout_entry> entries;
+             int          current = -1; // entry matching the descendants' layout
+             int          used    = -1; // entry the parent got from the last render()
+             uint64_t     tick    = 0;
+diff --git a/include/litehtml/stylesheet.h b/include/litehtml/stylesheet.h
+index fc447e6..76b458d 100644
+--- a/include/litehtml/stylesheet.h
++++ b/include/litehtml/stylesheet.h
+@@ -1,6 +1,7 @@
+ #ifndef LITEHTML_STYLESHEET_H
+ #define LITEHTML_STYLESHEET_H
+ 
++#include <array>
+ #include <cstdint>
+ #include <unordered_map>
+ #include <utility>
+@@ -91,6 +92,65 @@ namespace litehtml
+         }
+     };
+ 
++    // Tells quickly that an element has no ancestor with a certain tag, id or class. It can err in one direction
++    // only: "maybe" does not mean that there is one. The style application keeps it up to date on its way through
++    // the tree, so that a rule like ".menu .item a" costs next to nothing outside of any menu.
++    class ancestor_filter
++    {
++      public:
++        using key = std::uint32_t;
++
++        static key tag_key(string_id id)
++        {
++            return make_key(id, 0);
++        }
++        static key id_key(string_id id)
++        {
++            return make_key(id, 1);
++        }
++        static key class_key(string_id id)
++        {
++            return make_key(id, 2);
++        }
++
++        void clear()
++        {
++            m_counts.fill(0);
++        }
++        void add(key k)
++        {
++            m_counts[first(k)]++;
++            m_counts[second(k)]++;
++        }
++        void remove(key k)
++        {
++            m_counts[first(k)]--;
++            m_counts[second(k)]--;
++        }
++        bool may_have(key k) const
++        {
++            return m_counts[first(k)] && m_counts[second(k)];
++        }
++
++      private:
++        static constexpr unsigned size_bits = 11;
++
++        static key make_key(string_id id, std::uint32_t kind)
++        {
++            return (static_cast<std::uint32_t>(id) * 4 + kind) * 2654435761u;
++        }
++        static std::size_t first(key k)
++        {
++            return k >> (32 - size_bits);
++        }
++        static std::size_t second(key k)
++        {
++            return (k >> 5) & ((1u << size_bits) - 1);
++        }
++
++        std::array<std::uint16_t, 1u << size_bits> m_counts{};
++    };
++
+     // Indexes the selectors of one stylesheet by the constraint their right-most compound selector puts on the
+     // element itself. The style application then visits only the selectors that can match an element instead of
+     // the whole selector list, which is what makes the style computation of large style sheets expensive.
+@@ -119,6 +179,19 @@ namespace litehtml
+         void candidates(string_id tag, string_id id, const std::vector<string_id>& classes,
+                         const attributes_list& attributes, index_vector& out) const;
+ 
++        // False if the selector needs an ancestor that the filter rules out.
++        bool ancestors_may_match(std::uint32_t index, const ancestor_filter& filter) const
++        {
++            for(const ancestor_filter::key key : m_ancestor_keys[index])
++            {
++                if(key && !filter.may_have(key))
++                {
++                    return false;
++                }
++            }
++            return true;
++        }
++
+         // Selectors whose right-most compound selector holds a scope-limited ::selection pseudo-element.
+         const index_vector& selection_selectors() const
+         {
+@@ -134,6 +207,8 @@ namespace litehtml
+         bucket_map   m_by_attr;
+         index_vector m_universal;
+         index_vector m_selection_selectors;
++        // For each selector some of the tags, ids and classes that its element's ancestors must have; 0: no more.
++        std::vector<std::array<ancestor_filter::key, 4>> m_ancestor_keys;
+         bool         m_built = false;
+     };
+ 
+@@ -147,6 +222,7 @@ namespace litehtml
+         // Selector index used by the style application. It is built by sort_selectors() because it depends on
+         // the selector order.
+         selector_lookup m_lookup;
++        int             m_part = 0;
+ 
+       public:
+         const css_selector::vector& selectors() const
+@@ -171,6 +247,25 @@ namespace litehtml
+ 
+         void sort_selectors();
+ 
++        // One css object can hold several stylesheets, so that one of them can be replaced without parsing the
++        // others again. Rules parsed after this call belong to the part with this number. Of two rules that are
++        // equal otherwise the one in the part with the larger number wins.
++        void begin_part(int number)
++        {
++            m_part = number;
++        }
++
++        // Gives the parts other numbers: new_numbers[old number]. A part with a negative new number is taken out.
++        // Rules have to be parsed or sort_selectors() has to be called afterwards.
++        void renumber_parts(const std::vector<int>& new_numbers);
++
++        // The number of outermost cascade layers. Their order is that in which they have been parsed, whatever the
++        // numbers of the parts are.
++        std::size_t layer_count() const
++        {
++            return m_outer_layer.children.size();
++        }
++
+       private:
+         void parse_raw_rules(const raw_rule::vector& rules, const std::string& baseurl,
+                              const std::shared_ptr<document>& doc, const media_query_list_list::ptr& media,
+@@ -195,6 +290,7 @@ namespace litehtml
+     inline void css::add_selector(const css_selector::ptr& selector)
+     {
+         selector->m_order = static_cast<int>(m_selectors.size());
++        selector->m_part  = m_part;
+         m_selectors.push_back(selector);
+         m_lookup.invalidate();
+     }
+diff --git a/src/css_tokenizer.cpp b/src/css_tokenizer.cpp
+index cf6dcb2..49dfffc 100644
+--- a/src/css_tokenizer.cpp
++++ b/src/css_tokenizer.cpp
+@@ -495,6 +495,13 @@ namespace litehtml
+         return value;
+     }
+ 
++    float absolute_length_scale = 1;
++
++    static bool is_absolute_unit(const std::string& unit)
++    {
++        return is_one_of(lowcase(unit), "px", "pt", "pc", "in", "cm", "mm", "q");
++    }
++
+     // https://www.w3.org/TR/css-syntax-3/#consume-numeric-token
+     css_token css_tokenizer::consume_numeric_token()
+     {
+@@ -512,6 +519,10 @@ namespace litehtml
+ 
+             // 2. Consume an ident sequence. Set the <dimension-token>’s unit to the returned value.
+             token.unit() = consume_ident_sequence();
++            if(absolute_length_scale != 1 && is_absolute_unit(token.unit()))
++            {
++                token.n.number *= absolute_length_scale;
++            }
+ 
+             // 3. Return the <dimension-token>.
+             return token;
+diff --git a/src/document.cpp b/src/document.cpp
+index bff147c..2fb0024 100644
+--- a/src/document.cpp
++++ b/src/document.cpp
+@@ -603,16 +603,7 @@ namespace litehtml
+                     parent.appendChild(std::make_shared<el_text>(node->v.text.text, shared_from_this()));
+                 } else
+                 {
+-                    bool first_word = true;
+-                    m_container->split_text(
+-                        node->v.text.text,
+-                        [this, &parent, &first_word](const char* text) {
+-                            parent.appendChild(std::make_shared<el_text>(text, shared_from_this(), !first_word));
+-                            first_word = false;
+-                        },
+-                        [this, &parent](const char* text) {
+-                            parent.appendChild(std::make_shared<el_space>(text, shared_from_this()));
+-                        });
++                    split_text(node->v.text.text, [&parent](const element::ptr& el) { parent.appendChild(el); });
+                 }
+             }
+             break;
+@@ -632,11 +623,7 @@ namespace litehtml
+             break;
+         case GUMBO_NODE_WHITESPACE:
+             {
+-                std::string str = node->v.text.text;
+-                for(size_t i = 0; i < str.length(); i++)
+-                {
+-                    parent.appendChild(std::make_shared<el_space>(str.substr(i, 1).c_str(), shared_from_this()));
+-                }
++                parent.appendChild(std::make_shared<el_space>(node->v.text.text, shared_from_this()));
+             }
+             break;
+         default:
+@@ -644,6 +631,29 @@ namespace litehtml
+         }
+     }
+ 
++    // Makes one element for each word and one for each run of white space.
++    void document::split_text(const char* text, const std::function<void(const element::ptr&)>& on_element)
++    {
++        bool        first_word = true;
++        std::string spaces;
++        const auto  finish_spaces = [&]() {
++            if(!spaces.empty())
++            {
++                on_element(std::make_shared<el_space>(spaces.c_str(), shared_from_this()));
++                spaces.clear();
++            }
++        };
++        m_container->split_text(
++            text,
++            [&](const char* word) {
++                finish_spaces();
++                on_element(std::make_shared<el_text>(word, shared_from_this(), !first_word));
++                first_word = false;
++            },
++            [&](const char* space) { spaces += space; });
++        finish_spaces();
++    }
++
+     void document::create_node(void* gnode, elements_list& elements, bool parseTextNode, bool process_root,
+                                const std::string* source)
+     {
+@@ -681,16 +691,7 @@ namespace litehtml
+                     elements.push_back(std::make_shared<el_text>(node->v.text.text, shared_from_this()));
+                 } else
+                 {
+-                    bool first_word = true;
+-                    m_container->split_text(
+-                        node->v.text.text,
+-                        [this, &elements, &first_word](const char* text) {
+-                            elements.push_back(std::make_shared<el_text>(text, shared_from_this(), !first_word));
+-                            first_word = false;
+-                        },
+-                        [this, &elements](const char* text) {
+-                            elements.push_back(std::make_shared<el_space>(text, shared_from_this()));
+-                        });
++                    split_text(node->v.text.text, [&elements](const element::ptr& el) { elements.push_back(el); });
+                 }
+             }
+             break;
+@@ -710,11 +711,7 @@ namespace litehtml
+             break;
+         case GUMBO_NODE_WHITESPACE:
+             {
+-                std::string str = node->v.text.text;
+-                for(size_t i = 0; i < str.length(); i++)
+-                {
+-                    elements.push_back(std::make_shared<el_space>(str.substr(i, 1).c_str(), shared_from_this()));
+-                }
++                elements.push_back(std::make_shared<el_space>(node->v.text.text, shared_from_this()));
+             }
+             break;
+         default:
+@@ -2099,6 +2096,10 @@ namespace litehtml
+     std::shared_ptr<element> document::get_scrollable_element(pixel_t x, pixel_t y, pixel_t client_x,
+                                                               pixel_t client_y) const
+     {
++        if(!m_root_render)
++        {
++            return nullptr; // the root element has display: none
++        }
+         element::ptr over_el = m_root_render->get_element_by_point(x, y, client_x, client_y, x, y, nullptr);
+         if(!over_el)
+         {
+diff --git a/src/el_space.cpp b/src/el_space.cpp
+index c95fe5f..93897f5 100644
+--- a/src/el_space.cpp
++++ b/src/el_space.cpp
+@@ -31,6 +31,17 @@ bool litehtml::el_space::is_space() const
+     return true;
+ }
+ 
++std::vector<litehtml::element::ptr> litehtml::el_space::split_run() const
++{
++    std::vector<element::ptr> characters;
++    for(char character : m_text)
++    {
++        const char text[] = {character, 0};
++        characters.push_back(std::make_shared<el_space>(text, get_document()));
++    }
++    return characters;
++}
++
+ std::string litehtml::el_space::dump_get_name()
+ {
+     return "space: \"" + get_escaped_string(m_text) + "\"";
 diff --git a/src/el_svg.cpp b/src/el_svg.cpp
 index 50664b7..51235b1 100644
 --- a/src/el_svg.cpp
@@ -105,6 +515,163 @@ index 50664b7..51235b1 100644
      ensure_loaded();
  }
  
+diff --git a/src/html_tag.cpp b/src/html_tag.cpp
+index 2f84781..428d8db 100644
+--- a/src/html_tag.cpp
++++ b/src/html_tag.cpp
+@@ -6,6 +6,7 @@
+ #include "html.h"
+ #include "document.h"
+ #include "document_container.h"
++#include "el_space.h"
+ #include "html_microsyntaxes.h"
+ #include "html_tag.h"
+ #include "internal.h"
+@@ -222,6 +223,19 @@ namespace litehtml
+         return nullptr;
+     }
+ 
++    void litehtml::html_tag::change_filter(ancestor_filter& filter, void (ancestor_filter::*change)(uint32_t)) const
++    {
++        (filter.*change)(ancestor_filter::tag_key(m_tag));
++        if(m_id != empty_id)
++        {
++            (filter.*change)(ancestor_filter::id_key(m_id));
++        }
++        for(const string_id cls : m_classes)
++        {
++            (filter.*change)(ancestor_filter::class_key(cls));
++        }
++    }
++
+     void litehtml::html_tag::apply_stylesheet(const litehtml::css& stylesheet)
+     {
+         const auto apply_selection_selector = [this](const css_selector::ptr& sel) {
+@@ -312,6 +326,18 @@ namespace litehtml
+             }
+         };
+ 
++        // What is known of the ancestors of this element. The outermost call collects it.
++        thread_local ancestor_filter ancestors;
++        thread_local int             depth = 0;
++        if(depth == 0)
++        {
++            ancestors.clear();
++            for(element::ptr el = parent(); el; el = el->parent())
++            {
++                static_cast<const html_tag&>(*el).change_filter(ancestors, &ancestor_filter::add);
++            }
++        }
++
+         const selector_lookup& lookup = stylesheet.lookup();
+         if(!lookup.built())
+         {
+@@ -356,10 +382,15 @@ namespace litehtml
+             lookup.candidates(m_tag, m_id, m_classes, m_attrs, candidates);
+             for(const std::uint32_t index : candidates)
+             {
+-                apply_selector(selectors[index]);
++                if(lookup.ancestors_may_match(index, ancestors))
++                {
++                    apply_selector(selectors[index]);
++                }
+             }
+         }
+ 
++        depth++;
++        change_filter(ancestors, &ancestor_filter::add);
+         for(auto& el : m_children)
+         {
+             if(el->css().get_display() != display_inline_text)
+@@ -367,6 +398,8 @@ namespace litehtml
+                 el->apply_stylesheet(stylesheet);
+             }
+         }
++        change_filter(ancestors, &ancestor_filter::remove);
++        depth--;
+     }
+ 
+     void litehtml::html_tag::get_content_size(size& sz, pixel_t max_width)
+@@ -467,6 +500,12 @@ namespace litehtml
+         m_in_display_none_subtree =
+             m_css->get_display() == display_none || (el_parent && el_parent->is_in_display_none_subtree());
+ 
++        const white_space ws = m_css->get_white_space();
++        if(ws != white_space_normal && ws != white_space_nowrap)
++        {
++            split_space_runs();
++        }
++
+         if(recursive)
+         {
+             for(const auto& el : m_children)
+@@ -476,6 +515,30 @@ namespace litehtml
+         }
+     }
+ 
++    void litehtml::html_tag::split_space_runs()
++    {
++        for(size_t i = 0; i < m_children.size(); i++)
++        {
++            if(!m_children[i]->is_space())
++            {
++                continue;
++            }
++            const auto characters = std::static_pointer_cast<el_space>(m_children[i])->split_run();
++            if(characters.size() < 2)
++            {
++                continue;
++            }
++            for(const auto& character : characters)
++            {
++                character->parent(shared_from_this());
++            }
++            m_children[i] = characters.front();
++            m_children.insert(m_children.begin() + static_cast<std::ptrdiff_t>(i) + 1, characters.begin() + 1,
++                              characters.end());
++            i += characters.size() - 1;
++        }
++    }
++
+     bool litehtml::html_tag::is_white_space() const
+     {
+         return false;
+@@ -2429,7 +2492,7 @@ namespace litehtml
+         int n;
+         if(html_parse_non_negative_integer(attr_value, n))
+         {
+-            css_token tok(DIMENSION, static_cast<float>(n), css_number_integer, "px");
++            css_token tok(DIMENSION, static_cast<float>(n) * absolute_length_scale, css_number_number, "px");
+             add_attr_property(prop_name, {tok});
+         }
+     }
+@@ -2440,7 +2503,7 @@ namespace litehtml
+     {
+         int n = default_value;
+         html_parse_non_negative_integer(attr_value, n);
+-        css_token tok(DIMENSION, static_cast<float>(n), css_number_integer, "px");
++        css_token tok(DIMENSION, static_cast<float>(n) * absolute_length_scale, css_number_number, "px");
+         add_attr_property(prop_name, {tok});
+     }
+ 
+@@ -2457,7 +2520,7 @@ namespace litehtml
+         css_token tok;
+         if(type == html_length)
+         {
+-            tok = {DIMENSION, x, css_number_number, "px"};
++            tok = {DIMENSION, x * absolute_length_scale, css_number_number, "px"};
+         } else
+         {
+             tok = {PERCENTAGE, x, css_number_number};
+@@ -2479,7 +2542,7 @@ namespace litehtml
+         css_token tok;
+         if(type == html_length)
+         {
+-            tok = {DIMENSION, x, css_number_number, "px"};
++            tok = {DIMENSION, x * absolute_length_scale, css_number_number, "px"};
+         } else
+         {
+             tok = {PERCENTAGE, x, css_number_number};
 diff --git a/src/line_box.cpp b/src/line_box.cpp
 index 0eee662..aee8ce9 100644
 --- a/src/line_box.cpp
@@ -176,11 +743,93 @@ index 421c31b..7f3409d 100644
          {
              stretch_height = std::max(height, self_size.min_height.value);
              stretch_rows   = true;
+diff --git a/src/render_inline_context.cpp b/src/render_inline_context.cpp
+index f1ab413..8ecf552 100644
+--- a/src/render_inline_context.cpp
++++ b/src/render_inline_context.cpp
+@@ -92,7 +92,8 @@ void litehtml::render_item_inline_context::for_each_inline_impl(Callback&& callb
+                 // skip spaces to make rendering a bit faster
+                 if(skip_spaces)
+                 {
+-                    if(el->src_el()->is_white_space())
++                    // pre-line collapses spaces, but its line breaks stay whatever spaces are around them
++                    if(el->src_el()->is_white_space() && !el->src_el()->is_break())
+                     {
+                         if(was_space)
+                         {
+@@ -936,7 +937,7 @@ void litehtml::render_item_inline_context::calc_intrinsic_size()
+             {
+             case iterator_item_type_child:
+                 {
+-                    if(skip_spaces && el->src_el()->is_white_space())
++                    if(skip_spaces && el->src_el()->is_white_space() && !el->src_el()->is_break())
+                     {
+                         if(at_line_start)
+                         {
 diff --git a/src/render_item.cpp b/src/render_item.cpp
-index 546d8c2..51a1d13 100644
+index 546d8c2..677cad2 100644
 --- a/src/render_item.cpp
 +++ b/src/render_item.cpp
-@@ -1773,6 +1773,14 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
+@@ -465,6 +465,9 @@ namespace
+     }
+ } // namespace
+ 
++bool (*litehtml::layout_must_stop)() = nullptr;
++bool litehtml::layout_was_stopped   = false;
++
+ litehtml::pixel_t litehtml::render_item::render(pixel_t x, pixel_t y,
+                                                 const containing_block_context& containing_block_size,
+                                                 formatting_context* fmt_ctx, bool second_pass)
+@@ -474,10 +477,23 @@ litehtml::pixel_t litehtml::render_item::render(pixel_t x, pixel_t y,
+     m_render_origin = position(x, y, 0_px, 0_px);
+     m_outer_floats  = fmt_ctx && fmt_ctx->has_floats();
+ 
++    if(layout_must_stop && layout_must_stop())
++    {
++        layout_was_stopped = true;
++        if(m_layout_cache)
++        {
++            m_layout_cache->current = m_layout_cache->used = -1;
++        }
++        m_layout_stale = false;
++        m_pos          = position(x, y, 0_px, 0_px);
++        return 0_px;
++    }
++
+     if(src_el()->is_block_formatting_context() || (fmt_ctx == nullptr))
+     {
+         const uint64_t generation = src_el()->get_document()->layout_generation();
+-        for(int i = 0; m_layout_cache && i < layout_entries_count && generation != 0; i++)
++        const int entry_count = m_layout_cache ? static_cast<int>(m_layout_cache->entries.size()) : 0;
++        for(int i = 0; i < entry_count && generation != 0; i++)
+         {
+             layout_entry& entry = m_layout_cache->entries[i];
+             if(entry.generation == generation && entry.second_pass == second_pass &&
+@@ -556,8 +572,9 @@ litehtml::pixel_t litehtml::render_item::execute_render(pixel_t x, pixel_t y,
+         auto& cache = *m_layout_cache;
+         if(slot < 0)
+         {
+-            // Take a free entry or the least recently used one.
+-            for(int i = 0; i < layout_entries_count; i++)
++            // Take an outdated entry, a new one or the least recently used one.
++            const int entry_count = static_cast<int>(cache.entries.size());
++            for(int i = 0; i < entry_count; i++)
+             {
+                 if(cache.entries[i].generation != generation)
+                 {
+@@ -569,6 +586,11 @@ litehtml::pixel_t litehtml::render_item::execute_render(pixel_t x, pixel_t y,
+                     slot = i;
+                 }
+             }
++            if((slot < 0 || cache.entries[slot].generation == generation) && entry_count < max_layout_entries)
++            {
++                slot = entry_count;
++                cache.entries.emplace_back();
++            }
+         }
+         layout_entry& entry  = cache.entries[slot];
+         entry.generation     = generation;
+@@ -1773,6 +1795,14 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
          el->m_pos.y -= el_static_offset_y;
      }
  
@@ -195,7 +844,7 @@ index 546d8c2..51a1d13 100644
      if(need_render)
      {
          // The width of the element is already resolved against its containing block, so it is
-@@ -1785,7 +1793,7 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
+@@ -1785,7 +1815,7 @@ void litehtml::render_item::render_positioned_element(const std::shared_ptr<rend
          position pos     = el->m_pos;
          auto     context = containing_block_size.new_width(el->m_pos.width + el->box_sizing_width(),
                                                             containing_block_context::size_mode_exact_width);
@@ -204,3 +853,145 @@ index 546d8c2..51a1d13 100644
          {
              // Center content in the height resolved from opposing insets.
              context.height     = {el->m_pos.height + el->box_sizing_height(),
+diff --git a/src/render_table.cpp b/src/render_table.cpp
+index ded6d69..7d5be2f 100644
+--- a/src/render_table.cpp
++++ b/src/render_table.cpp
+@@ -974,6 +974,21 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_table::init()
+         m_border_spacing_y = 0_px;
+     }
+ 
++    // Rows and their groups are not initialized one by one, but their elements have a place, too.
++    for(const auto& part : m_children)
++    {
++        if(std::dynamic_pointer_cast<render_item_table_part>(part))
++        {
++            part->src_el()->add_render(part);
++            for(const auto& row : part->children())
++            {
++                if(std::dynamic_pointer_cast<render_item_table_part>(row))
++                {
++                    row->src_el()->add_render(row);
++                }
++            }
++        }
++    }
+     src_el()->add_render(shared_from_this());
+ 
+     return shared_from_this();
+diff --git a/src/style.cpp b/src/style.cpp
+index 37d403b..9c9682e 100644
+--- a/src/style.cpp
++++ b/src/style.cpp
+@@ -433,7 +433,8 @@ namespace litehtml
+                 {
+                     if(tok.type == NUMBER)
+                     {
+-                        tok.type    = DIMENSION;
++                        tok.type      = DIMENSION;
++                        tok.n.number *= absolute_length_scale;
+                         tok.unit()  = "px";
+                         tok.repr   += "px";
+                     }
+@@ -866,8 +867,8 @@ namespace litehtml
+                             op.b    = vals[1];
+                             op.c    = vals[2];
+                             op.d    = vals[3];
+-                            op.e    = vals[4];
+-                            op.f    = vals[5];
++                            op.e    = vals[4] * absolute_length_scale;
++                            op.f    = vals[5] * absolute_length_scale;
+                         } else
+                         {
+                             return;
+diff --git a/src/stylesheet.cpp b/src/stylesheet.cpp
+index aa14fe2..27d1793 100644
+--- a/src/stylesheet.cpp
++++ b/src/stylesheet.cpp
+@@ -557,6 +557,17 @@ namespace litehtml
+         return true;
+     }
+ 
++    void css::renumber_parts(const std::vector<int>& new_numbers)
++    {
++        m_selectors.erase(std::remove_if(m_selectors.begin(), m_selectors.end(),
++                                         [&](const css_selector::ptr& selector) {
++                                             selector->m_part = new_numbers[selector->m_part];
++                                             return selector->m_part < 0;
++                                         }),
++                          m_selectors.end());
++        m_lookup.invalidate();
++    }
++
+     void css::sort_selectors()
+     {
+         // Flatten the cascade layer tree once all rules are parsed. Rules directly in a layer are sorted after the
+@@ -585,6 +596,10 @@ namespace litehtml
+                       {
+                           return order1 < order2;
+                       }
++                      if(v1->m_part != v2->m_part && v1->m_specificity == v2->m_specificity)
++                      {
++                          return v1->m_part < v2->m_part;
++                      }
+                       return (*v1) < (*v2);
+                   });
+ 
+@@ -647,6 +662,42 @@ namespace litehtml
+         }
+     } // namespace
+ 
++    static std::array<ancestor_filter::key, 4> collect_ancestor_keys(const css_selector& selector)
++    {
++        std::array<ancestor_filter::key, 4> keys{};
++        size_t                              count = 0;
++        const auto                          add   = [&](ancestor_filter::key key) {
++            if(count < keys.size())
++            {
++                keys[count++] = key;
++            }
++        };
++        for(const css_selector* right = &selector; right->m_left; right = right->m_left.get())
++        {
++            // What stands before + or ~ is a sibling, but its ancestors are those of the element too.
++            if(right->m_combinator != combinator_descendant && right->m_combinator != combinator_child)
++            {
++                continue;
++            }
++            const css_element_selector& ancestor = right->m_left->m_right;
++            for(const auto& attr : ancestor.m_attrs)
++            {
++                if(attr.type == select_id)
++                {
++                    add(ancestor_filter::id_key(attr.name));
++                } else if(attr.type == select_class)
++                {
++                    add(ancestor_filter::class_key(attr.name));
++                }
++            }
++            if(ancestor.m_tag != star_id)
++            {
++                add(ancestor_filter::tag_key(ancestor.m_tag));
++            }
++        }
++        return keys;
++    }
++
+     void selector_lookup::build(const css_selector::vector& selectors)
+     {
+         m_by_id.clear();
+@@ -655,11 +706,14 @@ namespace litehtml
+         m_by_attr.clear();
+         m_universal.clear();
+         m_selection_selectors.clear();
++        m_ancestor_keys.clear();
++        m_ancestor_keys.reserve(selectors.size());
+         m_built = true;
+ 
+         for(std::uint32_t index = 0; index < static_cast<std::uint32_t>(selectors.size()); ++index)
+         {
+             const css_selector& selector = *selectors[index];
++            m_ancestor_keys.push_back(collect_ancestor_keys(selector));
+             if(has_selection_pseudo_element(selector.m_right))
+             {
+                 // Universal ::selection rules are collected by the document once; only the scoped ones are kept

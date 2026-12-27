@@ -21,7 +21,7 @@ static struct {
   char *url;
   char *post_body;
   int serial;
-  int allow_cached;
+  int options;
 } navigation;
 
 /* Answers from the cache for scripts that were still running when they asked. */
@@ -91,9 +91,19 @@ static void submit(HttpRequest numbers, const char *method, const char *url, con
   }
 }
 
+static int is_for_desktop_site(int options) {
+  return (options & REQUEST_DESKTOP_SITE) != 0;
+}
+
+/* The answer from an earlier time, or 0 if there is none or if it will not do. */
+static CachedAnswer *find_in_cache(const char *url, int options) {
+  int may_be_old = options & REQUEST_ALLOW_CACHED;
+  return may_be_old ? page_cache_find(url, is_for_desktop_site(options)) : 0;
+}
+
 void page_loader_fetch(int id, const char *method, const char *url, const char *headers,
-                       const void *body, unsigned size, int allow_cached) {
-  CachedAnswer *answer = allow_cached ? page_cache_find(url) : 0;
+                       const void *body, unsigned size, int options) {
+  CachedAnswer *answer = find_in_cache(url, options);
   if (answer && cached_answer_count < MAX_CACHED_ANSWERS) {
     page_cache_hold(answer);
     cached_answers[cached_answer_count].id = id;
@@ -101,16 +111,21 @@ void page_loader_fetch(int id, const char *method, const char *url, const char *
     cached_answer_count++;
     return;
   }
-  submit((HttpRequest){.id = id, .store_in_cache = allow_cached}, method, url, headers, body, size);
+  HttpRequest numbers = {
+      .id = id,
+      .is_for_desktop_site = is_for_desktop_site(options),
+      .store_in_cache = (options & REQUEST_ALLOW_CACHED) != 0,
+  };
+  submit(numbers, method, url, headers, body, size);
 }
 
-void page_loader_navigate(const char *url, int serial, int allow_cached, const char *post_body) {
+void page_loader_navigate(const char *url, int serial, int options, const char *post_body) {
   ihu_free(navigation.url);
   ihu_free(navigation.post_body);
   navigation.url = str_dup(url);
   navigation.post_body = post_body ? str_dup(post_body) : 0;
   navigation.serial = serial;
-  navigation.allow_cached = allow_cached;
+  navigation.options = options;
 }
 
 /* ---- Opening pages ---- */
@@ -164,9 +179,9 @@ static void open_local_page(const EngineApi *engine, const char *url, int serial
   ihu_free(full_url);
 }
 
-static void open_page(const EngineApi *engine, const char *url, int serial, int allow_cached,
+static void open_page(const EngineApi *engine, const char *url, int serial, int options,
                       const char *post_body) {
-  CachedAnswer *answer = allow_cached ? page_cache_find(url) : 0;
+  CachedAnswer *answer = find_in_cache(url, options);
   if (answer) {
     page_cache_hold(answer);
     begin_page(answer->url);
@@ -178,7 +193,11 @@ static void open_page(const EngineApi *engine, const char *url, int serial, int 
     open_local_page(engine, url, serial);
     return;
   }
-  HttpRequest numbers = {.id = REQUEST_FOR_PAGE, .serial = serial};
+  HttpRequest numbers = {
+      .id = REQUEST_FOR_PAGE,
+      .serial = serial,
+      .is_for_desktop_site = is_for_desktop_site(options),
+  };
   if (post_body) {
     submit(numbers, "POST", url, FORM_HEADERS, post_body, (unsigned)str_len(post_body));
   } else {
@@ -332,6 +351,7 @@ static void store_in_cache(HttpRequest *request, Body *body) {
   char **url = request->id == REQUEST_FOR_PAGE ? &request->url : &request->original_url;
   CachedAnswer answer = {
       .url = *url,
+      .is_desktop_site = request->is_for_desktop_site,
       .status = request->status,
       .head = request->response,
       .head_memory = request->response_size,
@@ -415,7 +435,7 @@ static void carry_out_navigation(const EngineApi *engine) {
   }
   navigation.url = 0;
   navigation.post_body = 0;
-  open_page(engine, url, navigation.serial, navigation.allow_cached, post_body);
+  open_page(engine, url, navigation.serial, navigation.options, post_body);
   ihu_free(url);
   ihu_free(post_body);
 }

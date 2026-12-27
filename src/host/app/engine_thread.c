@@ -11,6 +11,8 @@
 #include "host/http/cookies.h"
 #include "host/http/page_cache.h"
 #include "host/site_apps/site_apps.h"
+#include "host/system/memory_status.h"
+#include "host/system/run_log.h"
 #include "host/util/queue.h"
 #include "host/util/signal.h"
 #include "host/util/stack.h"
@@ -30,13 +32,18 @@ enum {
   LONGEST_SLEEP_HIDDEN = 500,
   /* Nobody looks: the animations of the page may be slow. */
   SHORTEST_SLEEP_HIDDEN = 200,
+  /* While the app is hidden, it rests so many times as long as it has worked. */
+  RESTS_HIDDEN = 4,
   /* The last picture has not been taken yet, so a new one cannot be shown. */
   SLEEP_UNTIL_TAKEN = 4,
 };
 
-/* Thread priorities of Windows CE. The usual one of host_thread_start is less important than the
- * unit's own work: a heavy page must not slow down its user interface. */
-enum { PRIORITY_USUAL = 4, PRIORITY_BEHIND_VIDEO = 5 };
+/* When one round of work takes so long, the page is stuck, or as good as that. */
+enum {
+  STUCK_MS = 10000,
+  /* Hidden, the program is no use to anybody then, and it holds memory that the unit may need. */
+  STUCK_HIDDEN_MS = 40000,
+};
 
 static Signal wake_up;
 static Queue touches;
@@ -48,6 +55,11 @@ static volatile int is_visible;
 
 /* Set by the engine's thread. Only the GUI thread may talk to the unit's user interface. */
 static volatile int wants_full_screen;
+
+/* What the engine's thread is doing, for engine_thread_check. */
+static const wchar_t *volatile current_work;
+static volatile DWORD round_began_at;
+static volatile int is_working;
 
 /* ---- The GUI thread ---- */
 
@@ -65,7 +77,7 @@ void engine_thread_set_place(EnginePlace new_place) {
   if (embedded_engine_entry()) {
     is_started = 1;
     signal_init(&wake_up);
-    host_thread_start_with_stack(run_engine, 0, STACK_SIZE);
+    host_thread_start_with_priority(run_engine, 0, STACK_SIZE, HOST_PRIORITY_IDLE);
   }
 }
 
@@ -87,20 +99,61 @@ void engine_thread_wake(void) {
   signal_raise(&wake_up);
 }
 
+void engine_thread_check(void) {
+  static DWORD noted_round;
+  if (!is_working) {
+    return;
+  }
+  DWORD round = round_began_at;
+  DWORD duration = GetTickCount() - round;
+  if (duration > STUCK_MS && noted_round != round) {
+    noted_round = round;
+    run_log_note_trouble(is_visible ? L"the page has been busy for 10 s: "
+                                    : L"the page, which is hidden, has been busy for 10 s: ",
+                         current_work);
+  }
+  if (duration > STUCK_HIDDEN_MS && !is_visible) {
+    run_log_note_trouble(L"it does not stop, so the program ends: ", current_work);
+    host_abort();
+  }
+}
+
 /* A touch travels through the queue as a number: a mark, so that it is never 0, then 3 bits for the
  * kind and 14 for each coordinate. */
 enum { COORDINATE_BITS = 14, LARGEST_COORDINATE = (1 << COORDINATE_BITS) - 1, KIND_MASK = 7 };
 
 static const unsigned TOUCH_MARK = 0x80000000u;
 
+/* The last finger that came down. waiting_finger: the engine has not heard of it yet */
+static volatile unsigned last_finger;
+static volatile DWORD last_finger_at;
+static volatile int waiting_finger;
+
 void engine_thread_touch(int kind, int x, int y) {
   unsigned touch = TOUCH_MARK | (unsigned)kind << 2 * COORDINATE_BITS |
                    (unsigned)x << COORDINATE_BITS | (unsigned)y;
+  if (kind == TOUCH_DOWN) {
+    last_finger = touch;
+    last_finger_at = GetTickCount();
+    __atomic_store_n(&waiting_finger, 1, __ATOMIC_RELEASE);
+  }
   queue_push(&touches, (void *)touch);
   engine_thread_wake();
 }
 
+/* The engine's thread, in the middle of its work */
+static int waiting_touch(int *x, int *y) {
+  if (!__atomic_load_n(&waiting_finger, __ATOMIC_ACQUIRE) ||
+      GetTickCount() - last_finger_at < WAITING_TOUCH_MS) {
+    return 0;
+  }
+  *x = (int)(last_finger >> COORDINATE_BITS & LARGEST_COORDINATE);
+  *y = (int)(last_finger & LARGEST_COORDINATE);
+  return 1;
+}
+
 static void deliver_touches(const EngineApi *engine) {
+  waiting_finger = 0;
   unsigned touch;
   while ((touch = (unsigned)queue_pop(&touches))) {
     engine->touch((int)(touch >> 2 * COORDINATE_BITS & KIND_MASK),
@@ -156,6 +209,7 @@ static const EngineHost engine_host = {
     .site_app_command = site_apps_command,
     .site_apps_json = site_apps_json,
     .cookies = cookies_of_page,
+    .waiting_touch = waiting_touch,
 };
 
 /* ---- The engine's thread ---- */
@@ -196,31 +250,30 @@ static void log_stats(const EngineApi *engine) {
     return;
   }
   logged_at = GetTickCount();
+  static unsigned known[8];
   unsigned stats[8];
   engine->stats(stats);
-  ihu_log(L"[web] ms: script %u, html %u, layout %u, paint %u; %u nodes, script memory %u KB",
-          stats[0], stats[1], stats[2], stats[3], stats[4], stats[5] >> 10);
+  if (!memcmp(stats, known, sizeof stats)) {
+    return; /* nothing has happened */
+  }
+  memcpy(known, stats, sizeof stats);
+  MemoryStatus unit = memory_status();
+  ihu_log(L"[web] ms: script %u, html %u, layout %u, paint %u; %u nodes, script memory %u KB; the "
+          L"unit has %u of %u MB left",
+          stats[0], stats[1], stats[2], stats[3], stats[4], stats[5] >> 10, unit.free, unit.total);
 }
 
-/* The player's thread goes before the page's while a video plays. */
-static void give_way_to_video(void) {
-  static int gives_way;
-  if (video_is_open() != gives_way) {
-    gives_way = !gives_way;
-    host_set_thread_priority(gives_way ? PRIORITY_BEHIND_VIDEO : PRIORITY_USUAL);
-  }
-}
-
-/* engine_wait: the milliseconds until the engine has something to do. */
-static int time_to_sleep(int engine_wait, int has_drawn) {
-  if (page_loader_has_work()) {
-    return SHORTEST_SLEEP;
-  }
+/* engine_wait: the milliseconds until the engine has something to do; worked: how long this round
+ * was. */
+static int time_to_sleep(int engine_wait, int has_drawn, int worked) {
   int shortest = has_drawn ? SHORTEST_SLEEP : SLEEP_UNTIL_TAKEN;
   int longest = LONGEST_SLEEP;
   if (!is_visible) {
-    shortest = SHORTEST_SLEEP_HIDDEN;
-    longest = LONGEST_SLEEP_HIDDEN;
+    int rest = worked * RESTS_HIDDEN;
+    shortest = rest > SHORTEST_SLEEP_HIDDEN ? rest : SHORTEST_SLEEP_HIDDEN;
+    longest = rest > LONGEST_SLEEP_HIDDEN ? rest : LONGEST_SLEEP_HIDDEN;
+  } else if (page_loader_has_work()) {
+    return SHORTEST_SLEEP;
   }
   if (engine_wait < shortest) {
     return shortest;
@@ -238,14 +291,22 @@ static DWORD run_engine(void *unused) {
     return 1;
   }
   for (;;) {
+    DWORD began_at = GetTickCount();
+    round_began_at = began_at;
+    current_work = L"a new place on the screen";
+    is_working = 1;
     deliver_place(engine, &known_place_changes);
     deliver_visibility(engine, &was_visible);
+    current_work = L"a touch";
     deliver_touches(engine);
+    current_work = L"a page or an answer from the net";
     page_loader_work(engine);
+    current_work = L"timers, layout and painting";
     int engine_wait = engine->tick();
     int has_drawn = display_draw(engine);
     log_stats(engine);
-    give_way_to_video();
-    signal_wait(&wake_up, (DWORD)time_to_sleep(engine_wait, has_drawn));
+    is_working = 0;
+    int worked = (int)(GetTickCount() - began_at);
+    signal_wait(&wake_up, (DWORD)time_to_sleep(engine_wait, has_drawn, worked));
   }
 }

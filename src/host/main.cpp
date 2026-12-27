@@ -14,6 +14,8 @@
 #include "host/system/command_line.h"
 #include "host/system/crash_guard.h"
 #include "host/system/files.h"
+#include "host/system/housekeeper.h"
+#include "host/system/log.h"
 #include "host/system/run_log.h"
 #include "host/window/hmi.h"
 #include "host/window/tile_window.h"
@@ -55,11 +57,12 @@ extern "C" int ihu_main(void) {
     ihu_log(L"[guard] the last %d starts right after the unit's own ended early: staying out of "
             L"the way until the unit has run for five minutes",
             (int)CRASH_GUARD_TRIES);
-    run_log_copy_to_usb();
+    housekeeper_start(0);
     crash_guard_wait();
     return 0;
   }
   run_log_start();
+  housekeeper_start(1);
   ihu_log(L"[host] Supernova in %s, arguments: %s", host_program_dir(),
           ihu_cmdline ? ihu_cmdline : L"");
 
@@ -86,7 +89,9 @@ extern "C" int ihu_main(void) {
 
   int code = QGuiApplication::exec();
   // The unit has closed the app, or it has closed itself: no failure.
+  ihu_log(L"[host] closing");
   video_shutdown();
   crash_guard_clear();
+  log_wait_until_written();
   return code;
 }

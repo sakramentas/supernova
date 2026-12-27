@@ -22,15 +22,18 @@ const decodeUtf8 = bytes => Buffer.from(bytes).toString();
  * @param {string} url
  * @param {string} html
  * @param {Record<string, string>} [files]  The files in the data folder. Written ones are added.
+ * @param {boolean} [isStandIn]  One of our own pages at the address of something else
  * @returns A page with
  *   hooks: what the engine calls; window: the global object of the page;
  *   log: what the page has written with console.log; files: see above;
  *   calls: [name, ...arguments] of what the runtime has asked the engine for;
- *   advance(ms): lets time pass, with all that happens in it
+ *   advance(ms): lets time pass, with all that happens in it;
+ *   answer(url, text): the network brings this for every request of the address so far
  */
-export const startRuntime = async (url, html, files = {}) => {
+export const startRuntime = async (url, html, files = {}, isStandIn = false) => {
   const calls = [];
   const log = [];
+  const sheets = [];
   const record =
     name =>
     (...args) => {
@@ -42,7 +45,8 @@ export const startRuntime = async (url, html, files = {}) => {
     ...Object.fromEntries(
       [
         'setDocument',
-        'setStyles',
+        'showStyleSheets',
+        'dropStyleSheet',
         'setAddress',
         'setImage',
         'scrollTo',
@@ -55,6 +59,8 @@ export const startRuntime = async (url, html, files = {}) => {
       ].map(name => [name, record(name)]),
     ),
     lowerCss: css => css,
+    addStyleSheet: css => sheets.push(css),
+    userAgent: () => 'Mozilla/5.0 (Windows CE 7; ARM; Mobile) Supernova/0.0.0',
     elementBox: () => null,
     viewport: () => [748, 800, 0, 800],
     readFile(name) {
@@ -103,7 +109,15 @@ export const startRuntime = async (url, html, files = {}) => {
     } while (clock < end);
     await nextTurn();
   };
-  hooks.startPage(url, html, false);
+  const answer = (address, text) => {
+    const bytes = Buffer.from(text);
+    const buffer = vm.runInContext(`new ArrayBuffer(${bytes.length})`, context); // the page's own kind
+    new Uint8Array(buffer).set(bytes);
+    for (const [name, id, , requested] of calls) {
+      if (name === 'fetch' && requested === address) hooks.fetchDone(id, 200, '', buffer);
+    }
+  };
+  hooks.startPage(url, html, isStandIn);
   await advance(50);
-  return { hooks, window: context, log, files, calls, advance };
+  return { hooks, window: context, log, files, calls, advance, answer };
 };

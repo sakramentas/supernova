@@ -7,12 +7,14 @@ import { EventTarget } from 'linkedom';
 import { logError } from '../platform/console.js';
 import { markChanged } from '../page/changes.js';
 import { isDialogControl } from '../page/dialogs.js';
+import { page } from '../page/state.js';
 
 /** Holds the listeners of the window. The global object cannot be an EventTarget itself. */
 export const windowTarget = new EventTarget();
 
 /** Calls a function of the page. An error in it is reported as in a browser, and goes no further. */
 export const runGuarded = (callback, ...args) => {
+  if (page.scriptsAreStopped) return undefined;
   try {
     return callback(...args);
   } catch (error) {

@@ -15,13 +15,15 @@
 #include "abi/engine_api.h"
 #include "engine/internal_pages.h"
 #include "engine/page.h"
+#include "engine/site_settings.h"
 #include "engine/ui/shell.h"
 #include "engine/view.h"
 
 class Navigation {
 public:
-  Navigation(const EngineHost &host, Shell &shell, View &view, Page &page)
-      : host_(host), shell_(shell), view_(view), page_(page) {}
+  Navigation(const EngineHost &host, Shell &shell, View &view, Page &page,
+             SiteSettingsStore &site_settings)
+      : host_(host), shell_(shell), view_(view), page_(page), site_settings_(site_settings) {}
 
   /* The start page, or the site of a site app. */
   void set_home(const std::string &url) { home_ = url; }
@@ -73,7 +75,7 @@ public:
 private:
   struct HistoryEntry {
     std::string url;
-    float scroll_top;
+    float scroll_top; /* in pixels of CSS */
   };
 
   /* What the awaited page does to the history; a positive number is so many pages back. */
@@ -86,6 +88,7 @@ private:
   Shell &shell_;
   View &view_;
   Page &page_;
+  SiteSettingsStore &site_settings_;
 
   std::string home_ = HOME_PAGE;
   std::vector<HistoryEntry> history_;

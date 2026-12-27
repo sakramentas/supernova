@@ -7,6 +7,7 @@
  *   View              lays the page out and paints it
  *   ScriptContext     the page's scripts; they reach the other parts through script/bindings.cpp
  *   Window            the picture of all that, for the host
+ *   WorkLimit         when a script or a layout has worked for long enough
  *
  *   DocumentUpdater   from the scripts' DOM to the View
  *   PagePresenter     from the View to the Window
@@ -15,6 +16,9 @@
  *   TouchInput        from the finger to the scripts and the View
  *   VideoController   between the scripts, the host's player and the Shell
  *   Navigation        from page to page
+ *   PageSettings      zoom and view of the page, from the Shell's menu
+ *   PageSearch        find in page
+ *   ScrollNotice      tells the scripts that the page has been scrolled
  *
  * The functions of Engine itself are those of EngineApi (src/abi/engine_api.h).
  */
@@ -29,13 +33,18 @@
 #include "engine/page.h"
 #include "engine/page_area.h"
 #include "engine/page_presenter.h"
+#include "engine/page_search.h"
+#include "engine/page_settings.h"
 #include "engine/script/script_context.h"
+#include "engine/scroll_notice.h"
 #include "engine/site_app.h"
+#include "engine/site_settings.h"
 #include "engine/touch_input.h"
 #include "engine/ui/shell.h"
 #include "engine/video_controller.h"
 #include "engine/view.h"
 #include "engine/window.h"
+#include "engine/work_limit.h"
 
 struct Engine {
   explicit Engine(const EngineHost &engine_host) : host(engine_host) {}
@@ -48,15 +57,20 @@ struct Engine {
   Window window;
   Shell shell;
   View view;
+  WorkLimit work_limit{host, shell};
   ScriptContext script{*this};
 
   PagePresenter presenter{host, window, shell, view, video};
   PageArea page_area{shell, view, presenter};
-  DocumentUpdater document{host, view, page, presenter, script};
+  DocumentUpdater document{host, view, page, presenter, script, work_limit};
   InputPanel input_panel{host, shell, view, page, page_area, script, document};
   VideoController video{host, window, shell, view, presenter, page_area, script, input_panel};
   TouchInput touch_input{host, shell, view, page, presenter, script, document, video};
-  Navigation navigation{host, shell, view, page};
+  SiteSettingsStore site_settings{host};
+  Navigation navigation{host, shell, view, page, site_settings};
+  PageSettings page_settings{host, shell, view, page, script, document, navigation, site_settings};
+  PageSearch page_search{shell, view, presenter};
+  ScrollNotice scroll_notice{script, view};
 
   /* ---- for the host ---- */
 
@@ -81,4 +95,6 @@ private:
   bool paint_shell();
   void paint_video_controls();
   int run_timers(unsigned now);
+  void stop_page_that_never_ends();
+  void give_up_page();
 };

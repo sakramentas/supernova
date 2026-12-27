@@ -6,8 +6,7 @@
 
 #include "host/host.h"
 #include "host/screen/screen.h"
-#include "host/system/crash_guard.h"
-#include "host/system/run_log.h"
+#include "host/system/watchdog.h"
 #include "host/window/hmi.h"
 
 // The classes with virtual destructors need these. Our Qt objects live as long as the process, so
@@ -34,8 +33,6 @@ constexpr int BLANK_BEATS_MAX = 10 * BEATS_PER_SECOND; // after that it settles 
 
 // So long we wait for Qt to show a picture before we make the next one anyway
 constexpr int WAITING_BEATS_MAX = BEATS_PER_SECOND;
-
-constexpr int USB_CHECK_BEATS = 10 * BEATS_PER_SECOND;
 
 bool is_visible_state(unsigned state) {
   return state == TILE_OPEN || state == TILE_FULL_SCREEN;
@@ -100,6 +97,7 @@ void TileWindow::begin() {
   }
   settling_beats_ = SETTLING_BEATS;
   startTimer(TICK_MS, Qt::CoarseTimer);
+  watchdog_start();
 }
 
 // ---- the signals ----
@@ -123,6 +121,7 @@ void TileWindow::did_change_state() {
 }
 
 void TileWindow::after_rendering() {
+  WatchedStep step(L"drawing");
   waiting_beats_ = 0;
   screen_draw();
 }
@@ -141,15 +140,14 @@ void TileWindow::touched(int kind, int x, int y) {
 // ---- the timer ----
 
 void TileWindow::timerEvent(QTimerEvent *) {
+  watchdog_beat();
   is_half_beat_ = !is_half_beat_;
   if (is_half_beat_) {
     show_due_video_picture();
     return;
   }
-  beats_++;
   check_settling_unit();
-  do_occasional_work();
-  app_poll();
+  app_poll(unit_is_busy());
   if (visible_) {
     show_next_picture();
   }
@@ -206,13 +204,9 @@ void TileWindow::show_again_if_blank() {
   }
 }
 
-void TileWindow::do_occasional_work() {
-  if (beats_ % USB_CHECK_BEATS == BEATS_PER_SECOND) { // the first time after one second
-    run_log_poll_usb();
-  }
-  if (beats_ % BEATS_PER_SECOND == 0) {
-    crash_guard_poll();
-  }
+// The HMI is moving our tile, or it has just taken it away and now builds up its home screen.
+bool TileWindow::unit_is_busy() const {
+  return settling_beats_ > 0 && (state_is_changing_ || !visible_);
 }
 
 // ---- the place ----
@@ -264,6 +258,7 @@ void TileWindow::set_visible(bool visible) {
   visible_ = visible;
   waiting_beats_ = 0;
   ihu_log(visible ? L"[host] shown" : L"[host] hidden");
+  WatchedStep step(visible ? L"showing the window" : L"hiding the window");
   if (!visible) {
     view_->as<QWindow>()->hide();
     app_hide();

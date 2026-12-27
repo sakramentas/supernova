@@ -59,17 +59,20 @@ It needs `xvfb` (`sudo apt install xvfb`). The log is in `out/NAME.log`. The las
 `scenarios.py` does this looking for you. It plays through what matters most, and each scenario passes only if its effect was seen:
 
 ```sh
-deps/venv/bin/python tools/simulator/scenarios.py                 # all, about seven minutes
+deps/venv/bin/python tools/simulator/scenarios.py                 # all, about ten minutes
 deps/venv/bin/python tools/simulator/scenarios.py install update  # only these
 ```
 
 | Scenario | What happens |
 |---|---|
-| `start` | the home page and the Favorites tab |
+| `start` | the home page and the Favorites tab; the app's icon was lost and comes back |
 | `site`, `hide-toolbar` | a site from the internet as an app; its toolbar is hidden |
+| `menu` | zoom and the desktop view |
 | `video` | a film with sound, while the car is parked and then drives |
 | `install`, `install-refused`, `install-disk-full` | a site becomes an app, and what may go wrong with that |
 | `update` | a site app from an older version gets the new one and keeps its data |
+| `busy-page` | a page that never rests: the button of the unit still works, and so does Home |
+| `silent-unit` | the unit never answers: the program notes it and ends |
 | `no-network-rules` | a unit with another firewall |
 
 `CPU=a9` before the command takes the processor of an IHU 3.0, which is older than that of the 3.2 and lacks some instructions. Run at least `start`, `site`, `video` and `install` with it before a release.
@@ -82,6 +85,7 @@ The unit can be made to misbehave. Use this when you change the network, the ins
 
 | To see what happens when... | set |
 |---|---|
+| the unit does not answer a request of the GUI thread any more | `UNIT=silent` |
 | the network's rules or libraries differ | `UNIT=no-id`, `bad-id`, `no-rules`, `deaf`, `late`, `no-winsock`, `old-winsock` |
 | the installer refuses, hangs or forgets something | `INSTALL=refuse`, `refuse-full`, `silent`, `back`, `hang`, `no-pictures` |
 | the car starts to drive | `DRIVE_AT=8:1,12:0` |

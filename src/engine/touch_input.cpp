@@ -177,7 +177,6 @@ void TouchInput::release_page() {
     if (host_.ticks() - finger_.last_moved_at > HOLD_MS) {
       finger_.speed = 0;
     }
-    script_.call("scrolled");
     return;
   }
   document_.update_without_delay();
@@ -194,8 +193,10 @@ void TouchInput::cancel_page(int x, int y) {
 
 void TouchInput::send_event(const char *kind, int x, int y) {
   JSContext *context = script_.context();
-  script_.call("pointerEvent", {JS_NewString(context, kind), JS_NewInt32(context, finger_.node),
-                                JS_NewInt32(context, x), JS_NewInt32(context, y)});
+  const float zoom = view_.zoom();
+  script_.call("pointerEvent",
+               {JS_NewString(context, kind), JS_NewInt32(context, finger_.node),
+                JS_NewFloat64(context, x / zoom), JS_NewFloat64(context, y / zoom)});
 }
 
 bool TouchInput::glide() {

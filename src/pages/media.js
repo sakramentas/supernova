@@ -24,9 +24,10 @@ const errorTexts = {
 };
 
 const explain = (error, url) => {
-  const port = /^https?:\/\/[^/?#]*:(\d+)/.exec(url)?.[1];
-  if (error?.code === MediaError.MEDIA_ERR_NETWORK && port && port !== '443')
-    return `This address uses port ${port}. The car lets only port 443 (https) out, so it does not open here.`;
+  const { protocol, port } = new URL(url);
+  const usedPort = port || (protocol === 'http:' ? '80' : '443');
+  if (error?.code === MediaError.MEDIA_ERR_NETWORK && usedPort !== '443')
+    return `This address uses port ${usedPort}. The car lets only port 443 (https) out, so it does not open here.`;
   return errorTexts[error?.code] || 'It did not play.';
 };
 
@@ -125,8 +126,10 @@ const openList = async () => {
     const response = await fetch(address);
     if (!response.ok) throw new Error(`answer ${response.status}`);
     const text = await response.text();
-    // the same file name ending is used for one HLS stream and for a list of channels
-    if (text.includes('#EXT-X-')) play(address, fileName);
+    // The same file name ending is used for one HLS stream and for a list of channels. Such a list
+    // may have #EXT-X- lines, too, but never these.
+    const isStream = /^#EXT-X-(TARGETDURATION|STREAM-INF)/m.test(text);
+    if (isStream) play(address, fileName);
     else showChannels(parseChannels(text));
   } catch (error) {
     $('complaint').textContent = `The list did not arrive: ${error.message}`;

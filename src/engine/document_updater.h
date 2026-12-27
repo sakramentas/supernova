@@ -16,12 +16,14 @@
 #include "engine/page_presenter.h"
 #include "engine/script/script_context.h"
 #include "engine/view.h"
+#include "engine/work_limit.h"
 
 class DocumentUpdater {
 public:
   DocumentUpdater(const EngineHost &host, View &view, Page &page, PagePresenter &presenter,
-                  ScriptContext &script)
-      : host_(host), view_(view), page_(page), presenter_(presenter), script_(script) {}
+                  ScriptContext &script, const WorkLimit &work_limit)
+      : host_(host), view_(view), page_(page), presenter_(presenter), script_(script),
+        work_limit_(work_limit) {}
 
   /* Asks the runtime for changes and lays them out at once. Scripts that ask for a size or a
    * position need that. */
@@ -29,6 +31,9 @@ public:
 
   /* The same if it is time for it. Returns false if it has to wait. */
   bool update_if_due();
+
+  /* Nothing of the page has been laid out so far. */
+  bool is_waiting_for_first_layout() const { return page_.last_layout_at == 0; }
 
   /* The runtime's answer to update(): the whole document. */
   void set_html(const char *html, size_t size);
@@ -52,6 +57,7 @@ public:
 
 private:
   void lay_out_new_document();
+  void lay_out();
   void request_images();
 
   const EngineHost &host_;
@@ -59,6 +65,7 @@ private:
   Page &page_;
   PagePresenter &presenter_;
   ScriptContext &script_;
+  const WorkLimit &work_limit_;
 
   bool is_updating_ = false;
   unsigned last_parse_ms_ = 0;

@@ -25,13 +25,14 @@ Every app on the unit has a number. Site apps use `0xF0` to `0xF7`, eight of the
 | toolbar | address and star | name; can be hidden |
 | "home" goes to | the home page | the site's first page |
 | cookies and storage | its own | its own |
+| menu | zoom, view, find in page, make an app | the same without the last one |
 | navigation bar, settings | yes | no |
 
 It finds out by the file `site.txt`. There is no other difference: the program is the same.
 
 ## The hidden toolbar
 
-The arrow in the toolbar hides it; `toolbar.txt` in the data folder keeps the choice. The page is laid out for the whole window then. When a finger pulls the page down beyond its beginning, the toolbar comes back for six seconds and *pushes the page down* rather than laying it out again, which would be slow and make the page jump. It also comes back by itself when the app is not on its own site, for example for a sign-in with another service, so that one always sees to whom one gives a password. While it is hidden, the loading line lies on top of the page.
+The arrow in the toolbar hides it; `toolbar.txt` in the data folder keeps the choice. The page is laid out for the whole window then. When a finger pulls the page down beyond its beginning, the toolbar comes back for six seconds and *pushes the page down* rather than laying it out again, which would be slow and make the page jump. It also comes back by itself when the app is not on its own site, for example for a sign-in with another service, so that one always sees to whom one gives a password. It stays as long as the menu or "find in page" is open. While it is hidden, the loading line lies on top of the page.
 
 ## Updates
 

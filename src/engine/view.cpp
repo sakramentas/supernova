@@ -30,19 +30,30 @@ void View::resize(int new_width, int new_height) {
   invalidate();
 }
 
-void View::set_css(const char *css, unsigned size) {
-  styles_.set_page_css(css, size);
+void View::set_zoom(float zoom) {
+  if (zoom == zoom_) {
+    return;
+  }
+  remember_middle();
+  zoom_ = zoom;
+  painter_.set_zoom(zoom);
+  absolute_length_scale = zoom;
+  styles_.zoom_changed();
 }
 
 void View::set_html(const char *html, unsigned size) {
   const auto &browser_sheet = styles_.browser_sheet();
   remember_inner_scrolling();
   elements_.clear();
+  finder_.forget_document();
   videos_.clear();
   wanted_images.clear();
   node_count = 0;
   has_fixed_elements_ = false;
   bands_.page_changed();
+  document_zoom_ = zoom_;
+  doc_.reset(); // before the new one, since they may be large
+  images_.begin_document();
   const estring text(std::string(html, size), encoding::utf_8, confidence::certain);
   doc_ = document::createFromString(text, &painter_, browser_sheet, styles_.page_sheet());
   if (doc_->root()) {
@@ -75,16 +86,37 @@ void View::remember_inner_scrolling() {
     const auto item = element ? element->get_render_item() : nullptr;
     const float top = item ? (float)item->get_scroll_top() : 0;
     if (top > 0) {
-      inner_scroll_tops_[node] = top;
+      inner_scroll_tops_[node] = top * zoom_ / document_zoom_;
     }
   }
+}
+
+void View::remember_middle() {
+  const float y = (float)height / 2;
+  float box[4]; // x, y, width, height
+  middle_.node = scroll_top > 0 ? node_at((float)width / 2, y) : 0;
+  if (middle_.node && node_box(middle_.node, box) && box[3] > 0) {
+    middle_.share = (y - box[1]) / box[3];
+  } else {
+    middle_.node = 0;
+  }
+}
+
+void View::return_to_middle() {
+  float box[4];
+  if (middle_.node && node_box(middle_.node, box)) {
+    scroll_to(scroll_top + box[1] + box[3] * middle_.share - (float)height / 2);
+  }
+  middle_.node = 0;
 }
 
 void View::layout() {
   if (!doc_) {
     return;
   }
+  layout_was_stopped = false;
   doc_->render(width);
+  layout_is_incomplete_ = layout_was_stopped;
   for (const auto &[node, top] : inner_scroll_tops_) {
     const auto element = find_element(node);
     if (const auto item = element ? element->get_render_item() : nullptr) {
@@ -92,8 +124,10 @@ void View::layout() {
     }
   }
   inner_scroll_tops_.clear();
+  finder_.set_document(doc_->root());
   bands_.page_changed();
   scroll_to(scroll_top); // the page may have become shorter
+  return_to_middle();
 }
 
 void View::set_image(const std::string &url, const void *data, unsigned size) {
@@ -110,7 +144,12 @@ void View::set_image(const std::string &url, const void *data, unsigned size) {
 
 void View::scroll_to(float y) {
   const float last_top = document_height() - height + bottom_inset;
-  scroll_top = std::max(0.f, roundf(std::min(y, last_top)));
+  const float new_top = std::max(0.f, roundf(std::min(y, last_top)));
+  if (new_top != scroll_top) {
+    scroll_top = new_top;
+    times_scrolled++;
+  }
+  painter_.set_scroll_top(scroll_top);
 }
 
 bool View::scroll_by(float x, float y, float dy) {
@@ -119,7 +158,9 @@ bool View::scroll_by(float x, float y, float dy) {
   }
   const scroll_values moved = doc_->on_scroll(0, dy, x, y + scroll_top, x, y);
   if ((float)moved.dy != 0) {
+    finder_.content_moved();
     bands_.page_changed();
+    times_scrolled++;
     return true;
   }
   const float old_top = scroll_top;
@@ -177,6 +218,37 @@ element::ptr View::pressable_ancestor(int node) {
     element = element->parent();
   }
   return element;
+}
+
+// ---- find in page ----
+
+void View::find(const std::string &words) {
+  if (!finder_.is_active()) {
+    search_start_ = scroll_top;
+  }
+  finder_.find(words, doc_ ? doc_->root() : nullptr, search_start_);
+  show_current_match();
+}
+
+void View::find_next(int steps) {
+  finder_.step(steps);
+  show_current_match();
+  search_start_ = scroll_top;
+}
+
+void View::show_current_match() {
+  bands_.page_changed();
+  position box;
+  if (!finder_.bring_into_view(box)) {
+    return;
+  }
+  const float MARGIN = 40;
+  const float visible_lines = (float)(height - bottom_inset);
+  const float top = (float)box.y - scroll_top;
+  const float bottom = (float)box.bottom() - scroll_top;
+  if (top < MARGIN || bottom > visible_lines - MARGIN) {
+    scroll_to((float)box.y + ((float)box.height - visible_lines) / 2);
+  }
 }
 
 // ---- the playing video ----

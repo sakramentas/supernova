@@ -11,8 +11,8 @@
 /* EngineHost.fetch and EngineHost.navigate (abi/engine_api.h). Both only take the order. The engine
  * gets the answer from page_loader_work, never while one of its own functions runs. */
 void page_loader_fetch(int id, const char *method, const char *url, const char *headers,
-                       const void *body, unsigned size, int allow_cached);
-void page_loader_navigate(const char *url, int serial, int allow_cached, const char *post_body);
+                       const void *body, unsigned size, int options);
+void page_loader_navigate(const char *url, int serial, int options, const char *post_body);
 
 /* Gives the engine everything that has arrived. */
 void page_loader_work(const EngineApi *engine);

@@ -4,6 +4,7 @@
  */
 #include "host/system/run_log.h"
 
+#include "host/net/net.h"
 #include "host/system/files.h"
 
 /* The unit shows a USB stick as a folder \UH<number>. */
@@ -12,6 +13,9 @@ static const wchar_t USB_STICKS[] = L"\\UH*";
 static const wchar_t THIS_RUN[] = L"view.log";
 static const wchar_t LAST_RUN[] = L"before.log";
 static const wchar_t HELD_RUN[] = L"held.log";
+static const wchar_t TROUBLE[] = L"trouble.log";
+
+enum { LARGEST_TROUBLE_LOG = 32 << 10 };
 
 void run_log_start(void) {
   wchar_t log[PATH_CAPACITY];
@@ -36,6 +40,39 @@ void run_log_remove_held(void) {
   DeleteFileW(log);
 }
 
+void run_log_note_trouble(const wchar_t *what, const wchar_t *detail) {
+  enum { TEXT_SIZE = 300 };
+
+  wchar_t path[PATH_CAPACITY];
+  wchar_t text[TEXT_SIZE + 100];
+  char line[TEXT_SIZE + 100];
+  unsigned short utc[8] = {0}; /* year, month, weekday, day, hour, minute, second, millisecond */
+  DWORD bytes = 0;
+  ihu_log(L"[trouble] %s%s", what, detail);
+  net_utc_clock(utc);
+  wsprintfW(text, L"%04u-%02u-%02u %02u:%02u:%02u UTC, unit up for %u s: ", utc[0], utc[1], utc[3],
+            utc[4], utc[5], utc[6], GetTickCount() / 1000);
+  unsigned length = 0;
+  const wchar_t *const parts[] = {text, what, detail, L"\r\n"};
+  for (int i = 0; i < (int)(sizeof parts / sizeof *parts); i++) {
+    for (const wchar_t *c = parts[i]; *c && length < sizeof line; c++) {
+      line[length++] = *c < 128 ? (char)*c : '?';
+    }
+  }
+  files_data_path(path, TROUBLE);
+  if (files_size(path) > LARGEST_TROUBLE_LOG) {
+    DeleteFileW(path);
+  }
+  HANDLE file =
+      CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ, 0, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+  if (file != INVALID_HANDLE_VALUE) {
+    SetFilePointer(file, 0, 0, FILE_END);
+    WriteFile(file, line, length, &bytes, 0);
+    FlushFileBuffers(file);
+    CloseHandle(file);
+  }
+}
+
 static void copy_to_stick(const wchar_t *stick, const wchar_t *log, const wchar_t *name_there) {
   wchar_t from[PATH_CAPACITY];
   wchar_t to[PATH_CAPACITY];
@@ -55,6 +92,7 @@ void run_log_copy_to_usb(void) {
     /* If the run before this one crashed, its last lines say why. */
     copy_to_stick(found.cFileName, LAST_RUN, L"Supernova-before.log");
     copy_to_stick(found.cFileName, HELD_RUN, L"Supernova-held.log");
+    copy_to_stick(found.cFileName, TROUBLE, L"Supernova-trouble.log");
   } while (FindNextFileW(search, &found));
   FindClose(search);
 }

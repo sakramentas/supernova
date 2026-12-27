@@ -56,7 +56,9 @@ int main(int count, char **arguments) {
   test_stream_response();
   test_cookies();
   test_language();
+  test_log();
   test_error_page();
+  test_launcher_icons();
   test_site_apps();
   printf("host: %d cases, %d failures\n", cases, failures);
   return failures != 0;

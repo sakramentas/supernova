@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: MIT
  *
  * The page engine (src/engine) and the thread in which it runs. The engine has a thread of its own
- * so that a slow page never makes the unit's user interface wait. Touches and answers go in and
- * pictures come out through queues and flags without locks (util/queue.h says why).
+ * so that a slow page never makes the unit's user interface wait. It is the least important one of
+ * all (HOST_PRIORITY_IDLE in host.h): a page gets the time that nobody else in the unit wants.
+ * Touches and answers go in and pictures come out through queues and flags without locks
+ * (util/queue.h says why).
  */
 #pragma once
 
@@ -28,6 +30,10 @@ void engine_thread_touch(int kind, int x, int y);
 
 /* Whether the engine has asked for the full-screen place since the last call. */
 int engine_thread_wants_full_screen(void);
+
+/* To be called now and then. Notes in trouble.log when a page has kept the engine busy for very
+ * long, and ends the program if it also is hidden. */
+void engine_thread_check(void);
 
 /* ---- Any thread ---- */
 

@@ -31,7 +31,7 @@ _Static_assert(sizeof(StartCount) == 5, "the layout of the file");
 static const wchar_t COUNT_FILE[] = L"starts";
 
 static DWORD started_at;
-static int count_exists;
+static volatile int count_exists;
 
 static DWORD unit_uptime(void) {
   DWORD now = GetTickCount();
@@ -128,12 +128,11 @@ int crash_guard_holds(void) {
 }
 
 void crash_guard_clear(void) {
-  if (!count_exists) {
+  if (!__atomic_exchange_n(&count_exists, 0, __ATOMIC_ACQ_REL)) {
     return;
   }
   wchar_t path[PATH_CAPACITY];
   files_data_path(path, COUNT_FILE);
-  count_exists = 0;
   if (DeleteFileW(path)) {
     ihu_log(L"[guard] this start went well");
   }

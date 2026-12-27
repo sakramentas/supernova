@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Events between threads, the loudspeaker, folders, and the car's report whether it drives."""
+"""Events between threads, the loudspeaker, folders, memory, and whether the car drives."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ EVENT_SET = 3
 ERROR_DIR_NOT_EMPTY = 145
 WAVE_HEADER_DONE = 1
 HU_INFO_DRIVING = 3
+UNIT_FREE_MB = 180
 
 
 class Event:
@@ -80,6 +81,12 @@ def remove_directory(self, name, *_):
     return 1
 
 
+def global_memory_status(self, status, *_):
+    # size, percent in use, then each time total and free: of the unit, the page file, the program
+    megabytes = (512, UNIT_FREE_MB, 0, 0, 1024, 700)
+    self.wr(status + 4, core.struct.pack("<7I", 60, *(size << 20 for size in megabytes)))
+
+
 _original_add_callback = Unit.q_AddEventCallback_QVICIFHUInfo
 
 
@@ -106,4 +113,5 @@ def install() -> None:
     Unit.waveOutWrite = wave_out_write
     Unit.waveOutReset = wave_out_reset
     Unit.RemoveDirectoryW = remove_directory
+    Unit.GlobalMemoryStatus = global_memory_status
     Unit.q_AddEventCallback_QVICIFHUInfo = add_driving_callback

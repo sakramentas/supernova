@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "abi/engine_api.h"
+#include "abi/user_agent.h"
 #include "engine/css_compat.h"
 #include "engine/engine.h"
 #include "engine/log.h"
@@ -77,9 +78,33 @@ NATIVE_FUNCTION(set_document) {
   return JS_UNDEFINED;
 }
 
-NATIVE_FUNCTION(set_styles) {
+NATIVE_FUNCTION(add_style_sheet) {
   const JsString css(context, arguments[0]);
-  engine_of(context).view.set_css(css.c_str(), (unsigned)css.size());
+  Engine &engine = engine_of(context);
+  const int number = engine.view.styles().add_sheet(modern(css.c_str(), css.size()));
+  if (!number) {
+    log_line(engine.host, "[page] too much CSS: a sheet of %u KB is left out",
+             (unsigned)(css.size() / 1024));
+  }
+  return JS_NewInt32(context, number);
+}
+
+NATIVE_FUNCTION(drop_style_sheet) {
+  engine_of(context).view.styles().drop_sheet(to_int(context, arguments[0]));
+  return JS_UNDEFINED;
+}
+
+NATIVE_FUNCTION(show_style_sheets) {
+  std::vector<PageStyles::ShownSheet> sheets;
+  int64_t count = 0;
+  JS_GetLength(context, arguments[0], &count);
+  for (uint32_t i = 0; i < count; i++) {
+    const JsValue number(context, JS_GetPropertyUint32(context, arguments[0], i));
+    const JsValue media(context, JS_GetPropertyUint32(context, arguments[1], i));
+    const JsString query(context, media.get());
+    sheets.push_back({number.to_int(), std::string(query.c_str(), query.size())});
+  }
+  engine_of(context).view.styles().show_sheets(std::move(sheets));
   return JS_UNDEFINED;
 }
 
@@ -102,13 +127,15 @@ NATIVE_FUNCTION(element_box) {
   if (!engine.view.node_box(to_int(context, arguments[0]), box)) {
     return JS_NULL;
   }
-  return new_number_array(context, {box[0], box[1], box[2], box[3]});
+  const float zoom = engine.view.zoom();
+  return new_number_array(context, {box[0] / zoom, box[1] / zoom, box[2] / zoom, box[3] / zoom});
 }
 
 NATIVE_FUNCTION(viewport) {
   const View &view = engine_of(context).view;
-  return new_number_array(
-      context, {(float)view.width, (float)view.height, view.scroll_top, view.document_height()});
+  const float zoom = view.zoom();
+  return new_number_array(context, {(float)view.width / zoom, (float)view.height / zoom,
+                                    view.scroll_top / zoom, view.document_height() / zoom});
 }
 
 NATIVE_FUNCTION(scroll_to) {
@@ -116,12 +143,17 @@ NATIVE_FUNCTION(scroll_to) {
   double y = 0;
   JS_ToFloat64(context, &y, arguments[0]);
   engine.document.update();
-  engine.view.scroll_to((float)y);
+  engine.view.scroll_to((float)y * engine.view.zoom());
   engine.presenter.request_repaint();
   return JS_UNDEFINED;
 }
 
 /* ---- pages and the network ---- */
+
+NATIVE_FUNCTION(user_agent) {
+  const bool is_desktop_site = engine_of(context).page.is_desktop_site;
+  return JS_NewString(context, is_desktop_site ? USER_AGENT_DESKTOP : USER_AGENT_MOBILE);
+}
 
 NATIVE_FUNCTION(navigate) {
   Navigation &navigation = engine_of(context).navigation;
@@ -160,12 +192,13 @@ NATIVE_FUNCTION(fetch) {
   const JsString url(context, arguments[2]);
   const JsString headers(context, arguments[3]);
   const Bytes body(context, arguments[4]);
-  const int allow_cached = to_int(context, arguments[5]);
+  const int options = (to_int(context, arguments[5]) ? REQUEST_ALLOW_CACHED : 0) |
+                      (engine.page.is_desktop_site ? REQUEST_DESKTOP_SITE : 0);
   if (!engine.page.is_loaded) {
     engine.page.requests_sent++;
   }
   engine.host.fetch(id, method.c_str(), url.c_str(), headers.c_str(), body.data,
-                    (unsigned)body.size, allow_cached);
+                    (unsigned)body.size, options);
   return JS_UNDEFINED;
 }
 
@@ -366,8 +399,12 @@ const NativeFunction NATIVE_FUNCTIONS[] = {
 
     /* setDocument(html): the whole document as it is now; the answer to the hook renderDocument */
     {"setDocument", set_document, 1},
-    /* setStyles(css): all style sheets of the page. They count until the next call */
-    {"setStyles", set_styles, 1},
+    /* addStyleSheet(css) → number: keeps a style sheet outside of the scripts' memory */
+    {"addStyleSheet", add_style_sheet, 1},
+    /* dropStyleSheet(number): it is not needed any more */
+    {"dropStyleSheet", drop_style_sheet, 1},
+    /* showStyleSheets(numbers, media queries): the sheets that count until the next call */
+    {"showStyleSheets", show_style_sheets, 2},
     /* lowerCss(css) → css: rewrites modern CSS into what the layout library understands */
     {"lowerCss", lower_css, 1},
     /* setImage(url, bytes): the answer to the hook imageWanted; no bytes: there is no such image */
@@ -382,6 +419,8 @@ const NativeFunction NATIVE_FUNCTIONS[] = {
 
     /* ---- pages and the network ---- */
 
+    /* userAgent(): how the browser introduces itself to the site of this page */
+    {"userAgent", user_agent, 0},
     /* navigate(url, inPlace, postBody): opens another page. inPlace: the present one is not kept in
      * the history. postBody: the data of a submitted form, if there is one */
     {"navigate", navigate, 3},

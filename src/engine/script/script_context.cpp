@@ -17,8 +17,17 @@ constexpr size_t STACK_LIMIT = 600 << 10;
 /* A page that wants more gets an error, instead of taking the head unit's memory. */
 constexpr size_t MEMORY_LIMIT = 32 << 20;
 
-/* Then a script is taken for one that never ends. */
+/* With so much in use, garbage is collected in any case. */
+constexpr size_t MUCH_MEMORY = MEMORY_LIMIT - (4 << 20);
+constexpr size_t MIN_NEW_GARBAGE = 3 << 19;
+
+/* For what a page does when it is left */
+constexpr unsigned FAREWELL_LIMIT_MS = 1000;
+
+/* Then a script is taken for one that never ends. After the first time there is less patience with
+ * the page. */
 constexpr unsigned TIME_LIMIT_MS = 20000;
+constexpr unsigned NEXT_TIME_LIMIT_MS = 5000;
 
 /* Promises can wake each other without end, quicker than the clock moves. */
 constexpr int MAX_JOBS = 100000;
@@ -63,19 +72,39 @@ void ScriptContext::end_page() {
   if (!context_) {
     return;
   }
-  /* This also runs all that is waiting for promises: QuickJS has one queue for all contexts, and
-   * what is left in it would go on inside the next page. */
+  engine_.work_limit.start(FAREWELL_LIMIT_MS);
   call("pageLeft");
+  drop_context();
+  start_time_limit();
+}
+
+void ScriptContext::abandon_page() {
+  if (context_) {
+    drop_context();
+  }
+}
+
+void ScriptContext::drop_context() {
   JS_FreeValue(context_, hooks_);
   hooks_ = JS_UNDEFINED;
+  JS_FreeValue(context_, JS_GetException(context_)); /* it may hold on to the whole page */
   JS_FreeContext(context_);
   context_ = nullptr;
-  JS_RunGC(runtime_);
+  if (JS_IsJobPending(runtime_)) {
+    /* QuickJS has one queue for all contexts: these promises would go on inside the next page. */
+    JS_FreeRuntime(runtime_);
+    start();
+  } else {
+    JS_RunGC(runtime_);
+  }
 }
 
 bool ScriptContext::start_page() {
   const EngineHost &host = engine_.host;
   const unsigned started_at = host.ticks();
+  times_stopped_ = 0;
+  page_scripts_are_stopped_ = false;
+  is_out_of_memory_ = false;
   context_ = JS_NewContext(runtime_);
   if (!context_) {
     return false;
@@ -121,6 +150,28 @@ JSValue ScriptContext::run_page_runtime() {
   return JS_Eval(context_, source.c_str(), source.size(), "runtime.js", JS_EVAL_TYPE_GLOBAL);
 }
 
+/* QuickJS collects garbage when the memory in use has grown by half. From two thirds of the limit
+ * on, that would be beyond the limit, so it would never happen again. */
+void ScriptContext::collect_garbage_in_time() {
+  const size_t planned = JS_GetGCThreshold(runtime_);
+  if (planned <= MUCH_MEMORY || planned == garbage_limit_) {
+    return;
+  }
+  const size_t in_use = planned / 3 * 2;
+  garbage_limit_ = std::max(MUCH_MEMORY, in_use + MIN_NEW_GARBAGE);
+  JS_SetGCThreshold(runtime_, garbage_limit_);
+}
+
+/* where: the hook that has failed for want of memory */
+bool ScriptContext::memory_is_used_up(const char *where) {
+  /* Without these two there is no page at all. What they had made is garbage by now. */
+  if (!strcmp(where, "startPage") || !strcmp(where, "renderDocument")) {
+    return true;
+  }
+  JS_RunGC(runtime_);
+  return memory_used() > MUCH_MEMORY;
+}
+
 size_t ScriptContext::memory_used() const {
   JSMemoryUsage usage;
   JS_ComputeMemoryUsage(runtime_, &usage);
@@ -155,7 +206,11 @@ JsValue ScriptContext::call(const char *hook, std::initializer_list<JSValue> arg
 }
 
 void ScriptContext::run_jobs() {
-  for (int i = 0; i < MAX_JOBS && !is_out_of_time(); i++) {
+  for (int i = 0; i < MAX_JOBS; i++) {
+    if (engine_.work_limit.is_over()) {
+      times_stopped_ += engine_.work_limit.somebody_leaves() ? 0 : 1;
+      return;
+    }
     JSContext *context;
     const int result = JS_ExecutePendingJob(runtime_, &context);
     if (result == 0) {
@@ -170,21 +225,30 @@ void ScriptContext::run_jobs() {
 /* ---- scripts that do not end ---- */
 
 void ScriptContext::start_time_limit() {
-  time_limit_start_ = engine_.host.ticks();
+  const bool is_known = times_stopped_ > 0 || engine_.page.layout_is_hopeless;
+  engine_.work_limit.start(is_known ? NEXT_TIME_LIMIT_MS : TIME_LIMIT_MS);
+  collect_garbage_in_time();
 }
 
-bool ScriptContext::is_out_of_time() const {
-  return engine_.host.ticks() - time_limit_start_ >= TIME_LIMIT_MS;
+void ScriptContext::stop_page_scripts() {
+  log_line(engine_.host, "[engine] this page does not end: its scripts are stopped for good");
+  page_scripts_are_stopped_ = true;
+  start_time_limit();
+  call("stopPageScripts", {JS_NewBool(context_, engine_.page.layout_is_hopeless)});
 }
 
 /* QuickJS calls this now and then while a script runs. Returning 1 stops the script. */
 int ScriptContext::on_interrupt(JSContext *, void *self) {
   ScriptContext &script = *(ScriptContext *)self;
-  if (!script.is_out_of_time()) {
+  WorkLimit &limit = script.engine_.work_limit;
+  if (!limit.is_over()) {
     return 0;
   }
-  log_line(script.engine_.host, "[engine] a script ran for %u s and was stopped",
-           TIME_LIMIT_MS / 1000);
+  if (limit.somebody_leaves()) {
+    return 1; // and so does every other script until the touch has arrived
+  }
+  log_line(script.engine_.host, "[engine] a script ran for too long and was stopped");
+  script.times_stopped_++;
   script.start_time_limit(); // what is called next gets its own time
   return 1;
 }
@@ -209,7 +273,13 @@ bool ScriptContext::report_exception(JSValueConst value, const char *where) {
     return false;
   }
   const JsValue error(context_, JS_GetException(context_));
-  log_error(where, error.get());
+  /* Without any memory, there is not even an error object. */
+  if (JS_IsNull(error.get()) && !is_out_of_memory_) {
+    is_out_of_memory_ = memory_is_used_up(where);
+  }
+  if (!engine_.work_limit.somebody_leaves()) { // else it is only our own interruption
+    log_error(where, error.get());
+  }
   return true;
 }
 

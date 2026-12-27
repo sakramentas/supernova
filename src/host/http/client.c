@@ -1,14 +1,12 @@
 /* SPDX-License-Identifier: MIT */
 #include "host/http/client.h"
+#include "abi/user_agent.h"
 #include "host/app/language.h"
 #include "host/http/connection.h"
 #include "host/http/response.h"
 #include "host/http/url.h"
 #include "host/util/string_builder.h"
-#include "host/version.h"
 #include "host/video/stream_response.h"
-
-#define USER_AGENT "Mozilla/5.0 (Windows CE 7; ARM) Supernova/" SUPERNOVA_VERSION
 
 enum {
   LARGEST_ANSWER = 16 << 20,
@@ -50,7 +48,9 @@ static char *write_request(const HttpRequest *request, unsigned *size) {
   append_path(&text, path);
   append(&text, " HTTP/1.1\r\nHost: ");
   append(&text, host);
-  append(&text, "\r\nUser-Agent: " USER_AGENT "\r\nAccept: */*\r\n");
+  append(&text, "\r\nUser-Agent: ");
+  append(&text, request->is_for_desktop_site ? USER_AGENT_DESKTOP : USER_AGENT_MOBILE);
+  append(&text, "\r\nAccept: */*\r\n");
   append(&text, "Accept-Language: ");
   append(&text, languages);
   append(&text, "\r\n");

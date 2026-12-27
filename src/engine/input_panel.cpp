@@ -32,7 +32,7 @@ void InputPanel::open_list(const std::vector<std::string> &labels, int chosen, i
 }
 
 void InputPanel::close_for_page() {
-  if (!shell_.is_editing_address()) {
+  if (shell_.panel_is_for_page()) {
     close();
   }
 }
@@ -48,7 +48,7 @@ void InputPanel::close_on_hide() {
   if (!shell_.panel_open()) {
     return;
   }
-  const bool was_for_page = !shell_.is_editing_address();
+  const bool was_for_page = shell_.panel_is_for_page();
   close();
   if (was_for_page) {
     page_.typed_keys.push_back({"", "blur"});
@@ -58,9 +58,6 @@ void InputPanel::close_on_hide() {
 /* ---- what was entered ---- */
 
 void InputPanel::text_edited(const std::string &text, const std::string &key) {
-  if (shell_.is_editing_address()) {
-    return;
-  }
   page_.typed_keys.push_back({text, key});
   document_.wait_for_typing_pause();
 }
@@ -92,7 +89,7 @@ void InputPanel::deliver_typed_keys() {
      * been typed: then it would overwrite that. */
     const bool is_newest = &typed == &keys.back() && page_.typed_keys.empty();
     if (field_text.is_string() && is_newest && shell_.keyboard_open() &&
-        !shell_.is_editing_address()) {
+        shell_.panel_is_for_page()) {
       shell_.set_text(JsString(context, field_text.get()).c_str());
     }
   }

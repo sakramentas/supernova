@@ -8,6 +8,7 @@
 namespace {
 
 const char ADDRESS_HINT[] = "Search or enter an address";
+const char FIND_HINT[] = "Find in page";
 
 // Below this height the home page needs the room more than the navigation bar does.
 constexpr int MIN_HEIGHT_FOR_NAVIGATION = 480;
@@ -22,10 +23,17 @@ constexpr char HOW_TO_REVEAL[] = "Pull the page down to see this bar";
 Shell::Shell() {
   video_controls_.restore_page_lines = [this](int from, int to) { restore_page_lines(from, to); };
   keyboard_.on_edit = [this](const std::string &text, const std::string &key) {
-    on_action(Action::TextEdited, text, key);
+    if (keyboard_.kind() == InputKind::FindBar) {
+      find_bar_.set_words(text);
+      on_action(Action::Find, text, "");
+    } else if (panel_is_for_page()) {
+      on_action(Action::TextEdited, text, key);
+    }
   };
   keyboard_.on_submit = [this](const std::string &text) {
-    if (is_editing_address()) {
+    if (keyboard_.kind() == InputKind::FindBar) {
+      close_panel_for_good();
+    } else if (keyboard_.kind() == InputKind::AddressBar) {
       const std::string address = text; // closing the keyboard clears it
       close_panel();
       on_action(Action::Navigate, address, "");
@@ -34,9 +42,9 @@ Shell::Shell() {
     }
   };
   keyboard_.on_dismiss = [this] {
-    bool was_address = is_editing_address();
-    close_panel();
-    if (!was_address) {
+    bool was_for_page = panel_is_for_page();
+    close_panel_for_good();
+    if (was_for_page) {
       on_action(Action::KeyboardClosed, "", "");
     }
   };
@@ -58,16 +66,20 @@ void Shell::resize(int width, int height, int banner_height, bool full_screen) {
   cancel_touch();
   presenter_.resize(width, height);
   toolbar_.layout(width, banner_height, full_screen);
+  find_bar_.layout(width, banner_height);
   navigation_.layout(width, height);
   keyboard_.layout(width, height);
   list_.layout(width, page_top(), height);
+  menu_.layout(width, height);
 }
 
 void Shell::invalidate_all() {
   toolbar_.invalidate();
+  find_bar_.invalidate();
   navigation_.invalidate();
   keyboard_.invalidate();
   list_.invalidate();
+  menu_.invalidate();
   gap_stale_ = true;
 }
 
@@ -80,7 +92,7 @@ bool Shell::toolbar_is_visible() const {
   if (video_fullscreen_) {
     return false;
   }
-  return !hides_toolbar() || hide_toolbar_at_ || toolbar_.is_away_from_site();
+  return !hides_toolbar() || hide_toolbar_at_ || toolbar_.is_away_from_site() || is_finding();
 }
 
 bool Shell::progress_is_over_page() const {
@@ -107,7 +119,10 @@ int Shell::panel_top() const {
   if (keyboard_.is_open()) {
     return keyboard_.top();
   }
-  return list_.is_open() ? list_.top() : height_;
+  if (list_.is_open()) {
+    return list_.top();
+  }
+  return menu_.is_open() ? menu_.top() : height_;
 }
 
 int Shell::visible_page_lines() const {
@@ -120,6 +135,7 @@ void Shell::change_page_area(Change change) {
   change();
   if (top != page_top() || height != page_height() || covered != covered_lines()) {
     toolbar_.invalidate();
+    find_bar_.invalidate();
     navigation_.invalidate();
     on_action(Action::PageAreaChanged, "", "");
   }
@@ -155,7 +171,8 @@ int Shell::tick(unsigned now) {
   int next = keyboard_.tick(now);
   if (hide_toolbar_at_) {
     int left = (int)(hide_toolbar_at_ - now);
-    if (left <= 0 && holder_ != Holder::Toolbar) {
+    bool is_in_use = holder_ == Holder::Toolbar || menu_.is_open() || is_finding();
+    if (left <= 0 && !is_in_use) {
       change_page_area([&] { hide_toolbar_at_ = 0; });
       toolbar_.set_hidden(toolbar_hidden_, "");
     } else {
@@ -178,6 +195,7 @@ void Shell::set_page(const std::string &url, const std::string &title, bool can_
 
 void Shell::set_site_app(const std::string &name, const std::string &home_url) {
   toolbar_.set_site_app(name, home_url);
+  menu_.set_site_app();
 }
 
 void Shell::set_progress(int percent) {
@@ -186,8 +204,15 @@ void Shell::set_progress(int percent) {
 
 /* ---- the panel ---- */
 
+bool Shell::panel_is_for_page() const {
+  bool is_for_browser =
+      keyboard_.kind() == InputKind::AddressBar || keyboard_.kind() == InputKind::FindBar;
+  return list_.is_open() || (keyboard_.is_open() && !is_for_browser);
+}
+
 void Shell::open_keyboard(InputKind kind, const std::string &value, const std::string &hint) {
   list_.close();
+  menu_.close();
   cancel_touch();
   keyboard_.open(kind, value, hint);
   gap_stale_ = true;
@@ -195,6 +220,7 @@ void Shell::open_keyboard(InputKind kind, const std::string &value, const std::s
 
 void Shell::open_list(const std::vector<std::string> &rows, int chosen) {
   keyboard_.close();
+  menu_.close();
   cancel_touch();
   list_.open(rows, chosen, width_, page_top(), height_);
   gap_stale_ = true;
@@ -206,11 +232,18 @@ void Shell::close_panel() {
   }
   if (panel_covers_toolbar()) {
     toolbar_.invalidate();
+    find_bar_.invalidate();
   }
   navigation_.invalidate();
   cancel_touch();
   keyboard_.close();
   list_.close();
+  menu_.close();
+}
+
+// The same, and the page gets the room.
+void Shell::close_panel_for_good() {
+  change_page_area([&] { close_panel(); });
 }
 
 void Shell::edit_address() {
@@ -218,6 +251,37 @@ void Shell::edit_address() {
   const std::string &url = toolbar_.url();
   open_keyboard(InputKind::AddressBar, is_internal_page(url) ? "" : url, ADDRESS_HINT);
   on_action(Action::KeyboardOpened, "", "");
+}
+
+/* ---- menu and find in page ---- */
+
+void Shell::open_menu() {
+  on_action(Action::KeyboardClosed, "", ""); // a field of the page loses the keyboard
+  change_page_area([&] {
+    close_panel();
+    menu_.open(width_, height_);
+    gap_stale_ = true;
+  });
+}
+
+void Shell::edit_words_to_find() {
+  change_page_area([&] { find_bar_.open(); });
+  open_keyboard(InputKind::FindBar, find_bar_.words(), FIND_HINT);
+  on_action(Action::KeyboardOpened, "", "");
+}
+
+void Shell::close_find_bar() {
+  if (!is_finding()) {
+    return;
+  }
+  change_page_area([&] {
+    if (keyboard_.is_open() && keyboard_.kind() == InputKind::FindBar) {
+      close_panel();
+    }
+    find_bar_.close();
+  });
+  toolbar_.invalidate();
+  on_action(Action::Find, "", "");
 }
 
 /* ---- video ---- */
@@ -249,7 +313,10 @@ bool Shell::paint_video_controls(unsigned short *pixels, int stride, int *from, 
 Shell::Holder Shell::holder_at(int x, int y) const {
   (void)x;
   if (panel_open() && y >= panel_top()) {
-    return keyboard_.is_open() ? Holder::Keyboard : Holder::List;
+    return keyboard_.is_open() ? Holder::Keyboard : list_.is_open() ? Holder::List : Holder::Menu;
+  }
+  if (menu_.is_open() && y >= banner_height_) {
+    return Holder::BesideMenu;
   }
   if (y < banner_height_) {
     return Holder::HeadUnit;
@@ -257,9 +324,19 @@ Shell::Holder Shell::holder_at(int x, int y) const {
   if (y < page_top()) {
     // The toolbar is not always in sight: then the touch does nothing.
     bool in_sight = toolbar_is_visible() && !panel_covers_toolbar();
-    return in_sight ? Holder::Toolbar : Holder::HeadUnit;
+    Holder bar = is_finding() ? Holder::FindBar : Holder::Toolbar;
+    return in_sight ? bar : Holder::HeadUnit;
   }
   return !video_fullscreen_ && navigation_.contains(y) ? Holder::Navigation : Holder::None;
+}
+
+bool Shell::leaves_page_at(int x, int y) const {
+  if (holder_at(x, y) != Holder::Toolbar) {
+    return false;
+  }
+  const auto button = toolbar_.button_at(x, y);
+  return button == Toolbar::Button::Back || button == Toolbar::Button::Home ||
+         button == Toolbar::Button::ReloadOrStop;
 }
 
 bool Shell::touch(int kind, int x, int y, unsigned now) {
@@ -289,6 +366,9 @@ void Shell::press(int x, int y, unsigned now) {
   case Holder::Toolbar:
     toolbar_.press(x, y);
     break;
+  case Holder::FindBar:
+    find_bar_.press(x, y);
+    break;
   case Holder::Navigation:
     navigation_.press(x);
     break;
@@ -298,6 +378,10 @@ void Shell::press(int x, int y, unsigned now) {
   case Holder::List:
     list_.press(y);
     break;
+  case Holder::Menu:
+    menu_.press(x, y);
+    break;
+  case Holder::BesideMenu:
   case Holder::HeadUnit:
   case Holder::None:
     break;
@@ -311,6 +395,16 @@ void Shell::release(int x, unsigned now) {
     if (auto button = toolbar_.release()) {
       perform(*button, now);
     }
+  } else if (holder == Holder::FindBar) {
+    if (auto button = find_bar_.release()) {
+      perform(*button);
+    }
+  } else if (holder == Holder::Menu) {
+    if (auto command = menu_.release()) {
+      perform(*command);
+    }
+  } else if (holder == Holder::BesideMenu) {
+    close_panel_for_good();
   } else if (holder == Holder::Navigation) {
     HomeTab tab = navigation_.release();
     if (tab != HomeTab::None) {
@@ -330,9 +424,11 @@ void Shell::release(int x, unsigned now) {
 void Shell::cancel_touch() {
   holder_ = Holder::None;
   toolbar_.cancel();
+  find_bar_.cancel();
   navigation_.cancel();
   keyboard_.cancel();
   list_.cancel();
+  menu_.cancel();
 }
 
 void Shell::perform(Toolbar::Button button, unsigned now) {
@@ -355,11 +451,60 @@ void Shell::perform(Toolbar::Button button, unsigned now) {
   case Toolbar::Button::ReloadOrStop:
     on_action(toolbar_.is_loading() ? Action::Stop : Action::Reload, "", "");
     break;
+  case Toolbar::Button::Menu:
+    open_menu();
+    break;
   case Toolbar::Button::FullScreen:
     on_action(Action::FullScreen, "", "");
     break;
   case Toolbar::Button::HideOrKeep:
     hide_or_keep_toolbar(now);
+    break;
+  }
+}
+
+void Shell::perform(FindBar::Button button) {
+  switch (button) {
+  case FindBar::Button::Close:
+    close_find_bar();
+    break;
+  case FindBar::Button::Words:
+    edit_words_to_find();
+    break;
+  case FindBar::Button::Previous:
+    on_action(Action::FindNext, "-1", "");
+    break;
+  case FindBar::Button::Next:
+    on_action(Action::FindNext, "1", "");
+    break;
+  }
+}
+
+// The menu stays for the zoom, so that one can press again and see the page change.
+void Shell::perform(MenuSheet::Command command) {
+  const int zoom = menu_.state().zoom;
+  switch (command) {
+  case MenuSheet::Command::ZoomOut:
+    on_action(Action::SetZoom, std::to_string(next_zoom(zoom, -1)), "");
+    break;
+  case MenuSheet::Command::ZoomIn:
+    on_action(Action::SetZoom, std::to_string(next_zoom(zoom, 1)), "");
+    break;
+  case MenuSheet::Command::ResetZoom:
+    on_action(Action::SetZoom, "100", "");
+    break;
+  case MenuSheet::Command::MobileSite:
+  case MenuSheet::Command::DesktopSite:
+    close_panel_for_good();
+    on_action(Action::SetDesktopSite,
+              command == MenuSheet::Command::DesktopSite ? "desktop" : "mobile", "");
+    break;
+  case MenuSheet::Command::FindInPage:
+    edit_words_to_find();
+    break;
+  case MenuSheet::Command::SaveSite:
+    close_panel_for_good();
+    on_action(Action::SaveSite, "", "");
     break;
   }
 }
@@ -373,6 +518,9 @@ bool Shell::paint(unsigned short *pixels, int stride, int *from, int *to) {
     if (gap_stale_ && panel_top() > banner_height_) {
       presenter_.fill_lines(banner_height_, panel_top(), theme::MIDNIGHT);
     }
+  } else if (is_finding() && toolbar_is_visible()) {
+    find_bar_.paint(presenter_);
+    toolbar_.paint_progress_only(presenter_);
   } else if (toolbar_is_visible()) {
     toolbar_.paint(presenter_);
   } else if (progress_is_over_page()) {
@@ -387,5 +535,6 @@ bool Shell::paint(unsigned short *pixels, int stride, int *from, int *to) {
   }
   keyboard_.paint(presenter_);
   list_.paint(presenter_);
+  menu_.paint(presenter_);
   return presenter_.end_frame(from, to);
 }

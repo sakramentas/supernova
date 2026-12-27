@@ -28,7 +28,7 @@ public:
   void open_keyboard(InputKind kind, const char *value, const char *hint, int node);
   void open_list(const std::vector<std::string> &labels, int chosen, int node);
 
-  /* The field is not in use any more. A keyboard that belongs to the address bar stays. */
+  /* The field is not in use any more. A keyboard that belongs to the browser itself stays. */
   void close_for_page();
 
   /* Closes whatever is open. The page does not hear of it. */

@@ -10,6 +10,8 @@
 #include "engine/log.h"
 #include "engine/text.h"
 
+#include <litehtml/render_item.h>
+
 /* What tick() returns while there is no page, in milliseconds. */
 static constexpr int WAIT_WITHOUT_PAGE = 100;
 
@@ -98,9 +100,13 @@ void Engine::load(int serial, const char *url, const char *html, unsigned size, 
 
   navigation.update_toolbar();
   input_panel.close();
+  page_search.close();
   touch_input.page_replaced();
-  view.scroll_top = 0;
+  view.scroll_to(0);
+  scroll_notice.page_replaced();
+  page_settings.page_replaced(is_error_page || arrival.is_stand_in);
 
+  view.styles().forget_page();
   if (script.start_page()) {
     JSContext *context = script.context();
     script.call("startPage",
@@ -184,11 +190,26 @@ int Engine::tick() {
       return 0;
     }
   }
+  if (document.is_waiting_for_first_layout()) {
+    document.update();
+    if (!document.is_waiting_for_first_layout()) {
+      presenter.paint();
+      return 0; // the page is to be seen before its timers run, which may take long
+    }
+  }
+  wait = std::min(wait, page_settings.tick(now));
+  wait = std::min(wait, scroll_notice.tick(now));
   wait = std::min(wait, run_timers(now));
+  stop_page_that_never_ends();
+  if (script.is_out_of_memory()) {
+    give_up_page();
+    return 0;
+  }
   wait = std::min(wait, video.update(now));
   if (!document.update_if_due()) {
     wait = std::min(std::max(wait, MIN_WAIT_FOR_LAYOUT), MAX_WAIT_FOR_LAYOUT);
   }
+  page_search.tick();
   navigation.update_progress();
   if (touch_input.glide()) {
     wait = 0;
@@ -205,6 +226,37 @@ int Engine::tick() {
   paint_video_controls();
   paint_shell();
   return window.has_changes() ? 0 : wait;
+}
+
+/* Its scripts would keep the engine from everything else, again and again. */
+void Engine::stop_page_that_never_ends() {
+  if ((script.never_ends() || page.layout_is_hopeless) && !script.page_scripts_are_stopped()) {
+    script.stop_page_scripts();
+    document.update_without_delay();
+  }
+}
+
+/* The page is thrown away, and with it the memory that it holds. */
+void Engine::give_up_page() {
+  static const char NOTICE[] =
+      "<body style='margin:0;padding:40px;background:#0a0a0e;color:#fff4e6;font-size:24px;"
+      "line-height:1.5'><h1 style='font-size:32px'>This page is too large for the car</h1>"
+      "<p>It has arrived, but it needs more memory than Supernova may take, so it was closed.</p>"
+      "<p>Everything else goes on working: go back, or open another page. The site may have a "
+      "smaller page for the same thing, for example its search or a single article.</p>";
+
+  log_line(host, "[engine] this page needs too much memory: it is given up");
+  video.close();
+  input_panel.close();
+  page_search.close();
+  script.abandon_page();
+  view.styles().forget_page();
+  view.set_html(NOTICE, sizeof NOTICE - 1);
+  view.layout();
+  view.scroll_to(0);
+  page.requests_answered = page.requests_sent; // the others have nobody to go to any more
+  navigation.update_progress();
+  presenter.request_full_repaint();
 }
 
 /* Returns the milliseconds until the next timer is due. */
@@ -256,6 +308,7 @@ void Engine::on_shell_action(Shell::Action action, const std::string &text,
     break;
   case Shell::Action::Stop:
     navigation.stop();
+    document.update_without_delay();
     break;
   case Shell::Action::SaveSite:
     if (script.is_running()) {
@@ -268,6 +321,18 @@ void Engine::on_shell_action(Shell::Action action, const std::string &text,
     break;
   case Shell::Action::PageAreaChanged:
     page_area.update();
+    break;
+  case Shell::Action::SetZoom:
+    page_settings.set_zoom(std::stoi(text));
+    break;
+  case Shell::Action::SetDesktopSite:
+    page_settings.set_desktop_site(text == "desktop");
+    break;
+  case Shell::Action::Find:
+    page_search.set_words(text);
+    break;
+  case Shell::Action::FindNext:
+    page_search.go_on(std::stoi(text));
     break;
   case Shell::Action::ToolbarHidden:
     save_toolbar_choice(host, text);
@@ -392,6 +457,7 @@ static const EngineApi API = {
 
 const EngineApi *engine_init(const EngineHost *host) {
   engine = new Engine(*host);
+  litehtml::layout_must_stop = [] { return engine->work_limit.is_over(); };
   return &API;
 }
 

@@ -4,7 +4,7 @@
  */
 #pragma once
 
-#define SUPERNOVA_VERSION "0.6.0"
+#define SUPERNOVA_VERSION "0.7.0"
 
 /* What the head unit compares: an update needs a higher number. */
-#define SUPERNOVA_VERSION_CODE 7
+#define SUPERNOVA_VERSION_CODE 8

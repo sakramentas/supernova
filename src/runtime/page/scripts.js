@@ -58,6 +58,7 @@ const prepareScript = async script => {
 };
 
 const runAsCurrent = (script, run) => {
+  if (page.scriptsAreStopped) return;
   runningScript = script;
   try {
     run();

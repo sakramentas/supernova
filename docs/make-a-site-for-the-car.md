@@ -67,9 +67,10 @@ A square PNG of 180 × 180 pixels without transparent corners looks best. A name
 | with Supernova's toolbar | 748 × 792 |
 | toolbar hidden by the driver | 748 × 856 |
 | open tile on the car's home screen | 748 × 333 |
+| desktop view | 1024 wide, shown smaller |
 
 - **Design for a finger in a car**: buttons at least 80 pixels high, text at least 22 pixels, few things on one screen, strong contrast.
-- **Let the layout breathe**: `100vh` follows the height above, so test all three.
+- **Let the layout breathe**: `100vh` follows the height above, so test them. People can also zoom, which makes the window smaller for your page, as in every browser.
 - **Dark is kind at night.** The screen shows 65,536 colours, and very dark greys can turn green; the ones in [our palette](brand.md#colours) are tested.
 - **Animate little.** Each change is laid out and painted by a small processor. A clock that ticks is fine, a moving background is not.
 
@@ -83,7 +84,7 @@ A square PNG of 180 × 180 pixels without transparent corners looks best. A name
 | React, Vue, Preact and other frameworks | service workers, notifications |
 | `fetch`, cookies, `localStorage`, `history` | geolocation, camera, microphone |
 | `<video>` and `<audio>`: mp4, webm, mp3, HLS | uploads of files |
-| forms, the on-screen keyboard, `<dialog>` | page zoom, multi-touch |
+| forms, the on-screen keyboard, `<dialog>` | multi-touch |
 
 [CSS support](architecture/css-support.md) has the details. The memory of a page's scripts ends at 32 MB; a page of a few hundred elements is quick, one of ten thousand is slow.
 
@@ -94,6 +95,8 @@ A square PNG of 180 × 180 pixels without transparent corners looks best. A name
 ```js
 const inCar = navigator.userAgent.includes('Supernova');
 ```
+
+The whole text is `Mozilla/5.0 (Windows CE 7; ARM; Mobile) Supernova/0.7.0`. When somebody chooses the desktop view, it is `Mozilla/5.0 (X11; Linux armv7l) Supernova/0.7.0`.
 
 Use it to choose a larger layout. Please do not lock other browsers out.
 

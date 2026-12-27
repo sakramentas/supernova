@@ -33,6 +33,8 @@ const REPLACED_MODULES = [
   // There is no canvas; this is what linkedom takes where the package "canvas" is missing.
   [/canvas\.cjs$/, () => join(LINKEDOM, 'commonjs/canvas-shim.cjs')],
   [/^cssomnom/, () => join(here, 'dom/style-sheet.js')],
+  [/^css-select$/, () => join(here, 'dom/compiled-selectors.js')],
+  [/^css-select-itself$/, () => createRequire(join(LINKEDOM, 'any.js')).resolve('css-select')],
 ];
 
 /**

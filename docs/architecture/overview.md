@@ -51,7 +51,7 @@ Two ideas make a browser possible anyway:
 
 What happens between a tap on *Go* and the picture:
 
-1. **Address.** The engine makes a URL of what was typed, or a search, and calls `EngineHost.navigate`.
+1. **Address.** The engine makes a URL of what was typed, or a search, and calls `EngineHost.navigate`. With it goes whether the person wants the site's page for computers; the host names us accordingly (`src/abi/user_agent.h`).
 2. **Network.** The host's network thread opens the way out of the unit, connects, checks the certificate, adds cookies, and hands the answer over in the main thread.
 3. **A new world.** The engine throws the old page's JavaScript context away and starts the runtime in a new one. It is stored as bytecode, so this takes a moment only.
 4. **The tree.** The runtime parses the HTML into a DOM, runs the scripts, and asks for style sheets, scripts and pictures.
@@ -66,7 +66,7 @@ After that the page lives: timers, touches and answers from the network come in,
 
 There is one processor for everything, so the order matters. A finger always wins:
 
-1. toolbar, keyboard and lists. They are not part of the page but painted directly (`src/engine/ui`), so a key lights up at once even when the page is slow
+1. toolbar, keyboard, menu and lists. They are not part of the page but painted directly (`src/engine/ui`), so a key lights up at once even when the page is slow
 2. scrolling, from bands that are painted already
 3. scripts and layout
 4. painting bands ahead, when there is nothing else to do
@@ -75,7 +75,7 @@ Video is apart: its player has a thread of its own, and the graphics chip puts t
 
 ## What protects the unit
 
-The app is a guest in the car. The protections are described in [SECURITY.md](../../SECURITY.md) and [the head unit](head-unit.md); in short: limits for memory and time of scripts, no access from pages to anything but the web, a note on the disk before each risky first try so that a crash is not repeated, and no service that starts with the car.
+The app is a guest in the car. The protections are described in [SECURITY.md](../../SECURITY.md) and [the head unit](head-unit.md); in short: limits for memory and time of a page, a place at the very end of the processor's queue, [a watchdog](head-unit.md#the-watchdog) that ends the program before a hanging one can block the unit's screen, no access from pages to anything but the web, a note on the disk before each risky first try so that a crash is not repeated, and no service that starts with the car.
 
 ## Sizes to keep in mind
 

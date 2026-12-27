@@ -3,9 +3,9 @@
 This page follows a page from the DOM to the screen and explains the one idea that makes scrolling smooth on a slow processor: [the band cache](#the-band-cache). What happens to style sheets on the way is told in [CSS support](css-support.md).
 
 ```text
-runtime (JavaScript)      DOM ──► one string of HTML        style sheets ──► modern() ──► one sheet
+runtime (JavaScript)      DOM ──► one string of HTML        style sheets ──► modern() ──► PageStyles
                                        │                                                      │
-View::set_html, set_css                ▼                                                      ▼
+View::set_html, styles()               ▼                                                      ▼
 litehtml                          elements  ◄──────────────── which rules hold for which element
 View::layout                           │
 litehtml                               ▼
@@ -30,11 +30,13 @@ host                                   ▼
 | `render/page_painter`, `render/paint_*.cpp` | Draws what litehtml asks for: boxes, text, gradients, pictures, controls |
 | `render/item_hash.h` | The number that stands for the look of one thing on the page |
 | `render/layer_stack` | The surfaces that are painted on, one more for each `opacity` |
-| `render/images`, `render/svg` | Decodes and keeps pictures and icons |
+| `render/images`, `render/image_decoder`, `render/svg` | Decodes and keeps pictures and icons |
+| `render/text_finder` | "Find in page": looks for words in the document and marks them |
 | `render/video_places.h` | Which `<video>` and `<audio>` there are and which one plays |
-| `render/page_styles` | The browser's own style sheet and that of the page, ready-made |
+| `render/page_styles` | The browser's own style sheet and those of the page, ready-made |
 | `render/pixels.h`, `render/drawing` | Arithmetic on pixels; small helpers around plutovg |
 | `text`, `text/glyphs`, `text/utf8.h` | Fonts |
+| `text/fold` | Letters without capitals and accents, for searching |
 
 We did not write the hard parts ourselves: [litehtml](https://github.com/litehtml/litehtml) reads HTML and CSS and computes the layout, [plutovg](https://github.com/sammycage/plutovg) fills shapes, nanosvg reads SVG, stb_truetype draws letters. litehtml paints nothing. It calls a `document_container` for every rectangle and every word, and `PagePainter` is ours.
 
@@ -44,12 +46,30 @@ The DOM lives in JavaScript, where the scripts are. When it has changed, the run
 
 What this means in practice:
 
-- **Every change costs a whole layout.** The engine therefore collects changes: after a layout it rests for as long as that layout took, three seconds at most, so scripts and fingers get their turn.
+- **Every change costs a whole layout.** The engine therefore collects changes: after a layout it rests for as long as that layout took, ten seconds at most, so scripts and fingers get their turn.
 - **Numbers connect the two trees.** The runtime writes `data-n="12"` into each tag. A touch is turned into such a number (`View::node_at`), and scripts ask for the place of a number (`View::node_box`).
 - **What only the layout knows would be lost.** `View` carries over how far a box within the page was scrolled.
-- **Style sheets stay.** Reading CSS is slow, so the runtime sends the sheet only when it has changed, and `PageStyles` keeps it ready-made for the next document.
+- **Style sheets stay.** Reading CSS is slow, and big sites have megabytes of it. So the runtime hands over the text of each sheet once and speaks of it by number from then on. `PageStyles` reads each sheet once, too, whatever happens to the others around it. The text is not kept in the scripts' memory: a single letter beyond Latin-1 would make QuickJS spend two bytes on every one.
+- **Most rules are never looked at.** A sheet of a big site has 20,000 rules, a page thousands of elements. `selector_lookup` in litehtml offers an element only the rules whose last part fits its tag, id or class. From those, `ancestor_filter` takes away the ones that need an ancestor that is not there: outside of any `.menu`, nobody has to climb up the tree for `.menu .item a`.
+- **A run of white space is one element**, not one for each character. The HTML of many sites is mostly indentation: on one page of a government we counted 2,873 words and 50,730 spaces.
 
 Pictures come later. When litehtml needs one that is not there, its address goes to `View::wanted_images`, and the box stays empty. The runtime fetches it, `View::set_image` decodes it, and the page is laid out again, because now the size is known. `data:` addresses are decoded at once.
+
+## Zoom: two kinds of pixels
+
+A person can zoom from 50 to 300 %, and the desktop view shows a window of 1024 pixels on a screen of 748. It would be easy to paint the page larger, like a photo, but then half of each line would be outside of the window. The page has to be *laid out* anew.
+
+So there are two kinds of pixels:
+
+- **Window pixels** are what the screen has. The engine knows no others: the layout, touches, scrolling and painting all count in them.
+- **CSS pixels** are what the page speaks of. At 200 %, one of them is two window pixels wide.
+
+They meet at two borders only, like money at an exchange office:
+
+1. **Where CSS is read.** litehtml multiplies every length with a fixed size (`px`, `pt`, `cm`...) by `litehtml::absolute_length_scale` as it reads the number. Everything else follows by itself: `em` from the font's size, `%` and `vw` from the window. litehtml divides widths by the same factor for media queries, so a zoomed page may well change to its layout for small screens. This is a change of ours, in [`litehtml.patch`](../../third_party/patches/litehtml.patch).
+2. **Where scripts ask.** `src/engine/script/bindings.cpp` divides places and sizes by `View::zoom()`, and `TouchInput` those of a touch. A script at 200 % sees a window of 374 × 396.
+
+After a change of the zoom, `View` puts back into the middle of the window what was there before, and the page gets a `resize` event. `PageSettings` waits a moment before it does all this, so that three quick taps cost one layout.
 
 ## Painting
 
@@ -126,7 +146,7 @@ An outdated band is an ugly mistake: something stays on the screen that is no lo
 
 ```sh
 VERIFY_PAINT=1 build/desktop/supernova build/stage app://local/demos/hello.html wait:2000
-# [prove] 6 bands drawn, lines 160 to 352, 0 lines wrong     each time the clock ticks
+# [verify] 6 bands drawn, lines 160 to 352, 0 lines wrong     each time the clock ticks
 ```
 
 Small differences at smoothed edges are let through. Even so a few lines may be reported although nothing is outdated: the edge of a circle that lies exactly between two pixels can be rounded up at one scroll position and down at another.
@@ -179,9 +199,10 @@ The toolbar and the keyboard use the same functions (`text.h`).
 | Bands: 70 of 32 lines, 2 bytes per pixel | 3.4 MB, filled as needed |
 | Painting surface, 4 bytes per pixel | 0.8 MB, and as much for each level of nested `opacity` |
 | Letters | up to 3 MB |
-| Decoded pictures and icons | **no limit** |
+| Decoded pictures | 24 MB |
+| Text of the page's style sheets | 8 MB |
 
-Pictures are kept until the app ends, even when their page has gone. litehtml holds pointers to them, so dropping them needs care. A good first task for somebody who wants to save memory.
+Pictures of earlier pages go first when there is no more room, then the ones that have not been seen for the longest time. A picture that is much larger than the window is made smaller as it is decoded, and one that claims more than four million pixels is not decoded at all.
 
 ## If you change something here
 

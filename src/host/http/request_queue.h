@@ -27,5 +27,6 @@ void requests_begin_page(void);
 /* ---- The GUI thread ---- */
 
 /* Must be called again and again: takes in new requests, hands over the answer to the last one and
- * starts the next one. */
-void requests_poll(void);
+ * starts the next one. may_begin 0: it does not start one now, because the unit has to be asked for
+ * the way to a server and is busy with its screen. */
+void requests_poll(int may_begin);

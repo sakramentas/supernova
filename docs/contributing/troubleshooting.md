@@ -127,6 +127,7 @@ keeps them up to date as long as it runs.
 | `Supernova.log` | `data\view.log` | This run |
 | `Supernova-before.log` | `data\before.log` | The run before. If the app crashed, the last lines here say where |
 | `Supernova-held.log` | `data\held.log` | Only there after three starts that failed: the app stayed out of the way so that the unit could start |
+| `Supernova-trouble.log` | `data\trouble.log` | Only there if the app has been stuck: when, and with what. It outlives restarts, so it is the first thing to look at after a black screen |
 
 The app's folder is `\HDD3\Qt\0x000000E3\`. A site app has a folder and logs of its own, `0x000000F0` to
 `0x000000F7`; the files on the stick have the same names, so open only one of the apps at a time.

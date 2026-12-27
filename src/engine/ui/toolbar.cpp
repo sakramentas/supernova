@@ -78,6 +78,7 @@ void Toolbar::add_items() {
   } else if (is_site_app()) {
     add_right(Button::HideOrKeep);
   }
+  add_right(Button::Menu);
   add_right(Button::ReloadOrStop);
   if (site_name_.empty()) {
     add_right(Button::SaveSite);
@@ -117,6 +118,15 @@ void Toolbar::mark_pressed_stale() {
   }
 }
 
+std::optional<Toolbar::Button> Toolbar::button_at(int x, int y) const {
+  for (const Item &item : items_) {
+    if (item.rect.contains(x, y)) {
+      return item.button;
+    }
+  }
+  return std::nullopt;
+}
+
 void Toolbar::press(int x, int y) {
   pressed_ = -1;
   for (size_t i = 0; i < items_.size(); i++) {
@@ -154,10 +164,15 @@ void Toolbar::paint(Painter &painter) {
       items_[i].stale = false;
     }
   }
+  items_stale_ = false;
+  paint_progress_only(painter);
+}
+
+void Toolbar::paint_progress_only(Painter &painter) {
   if (progress_stale_) {
     paint_progress(painter, top_ + BUTTONS_HEIGHT, progress_ / 100.f);
+    progress_stale_ = false;
   }
-  items_stale_ = progress_stale_ = false;
 }
 
 void Toolbar::paint_progress_over_page(Painter &painter) {
@@ -216,6 +231,9 @@ void Toolbar::paint_button(Painter &painter, const Item &item, bool pressed) con
     break;
   case Button::ReloadOrStop:
     icon = is_loading() ? Icon::Close : Icon::Reload;
+    break;
+  case Button::Menu:
+    icon = Icon::Menu;
     break;
   case Button::FullScreen:
     icon = Icon::EnterFullScreen;

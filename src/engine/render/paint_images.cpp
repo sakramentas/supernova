@@ -29,7 +29,7 @@ void PagePainter::get_image_size(uint_ptr image_id, litehtml::size &size) {
   } else if (image->video_node) {
     size = video_size(image->video_node);
   } else {
-    size = litehtml::size(image->width, image->height);
+    size = css_size((float)image->width, (float)image->height);
   }
 }
 
@@ -86,7 +86,11 @@ uint_ptr PagePainter::svg_load(const char *code) {
 
 litehtml::size PagePainter::svg_size(uint_ptr svg_id) {
   const auto icon = (const SvgIcon *)svg_id;
-  return icon ? icon->size() : litehtml::size();
+  if (!icon) {
+    return {};
+  }
+  const litehtml::size natural = icon->size();
+  return css_size((float)natural.width, (float)natural.height);
 }
 
 void PagePainter::svg_draw(uint_ptr, uint_ptr svg_id, const position &box,
@@ -137,16 +141,16 @@ const VideoPlace &PagePainter::video_place(int node) const {
 litehtml::size PagePainter::video_size(int node) {
   const VideoPlace &place = video_place(node);
   if (place.audio_only) {
-    return litehtml::size(480, 72); // as in the browser's own style sheet
+    return css_size(480, 72); // as in the browser's own style sheet
   }
   if (node == videos_.playing_node() && videos_.width()) {
-    return litehtml::size(videos_.width(), videos_.height());
+    return css_size((float)videos_.width(), (float)videos_.height());
   }
   const Image *poster = images_.find(place.poster);
   if (poster && poster->width) {
-    return litehtml::size(poster->width, poster->height);
+    return css_size((float)poster->width, (float)poster->height);
   }
-  return litehtml::size(300, 150); // what the HTML standard says
+  return css_size(300, 150); // what the HTML standard says
 }
 
 void PagePainter::draw_video_place(const Layer &layer, int node, const clipping *clip) {

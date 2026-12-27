@@ -78,17 +78,18 @@ const runDocument = async standsForMedia => {
   watchForBlankPage();
 };
 
-/** Hook startPage */
-export const startPage = (url, html, standsForMedia) => {
+/** Hook startPage. isStandIn: our own page, shown at the address of a video or of another site */
+export const startPage = (url, html, isStandIn) => {
   page.url = url;
+  page.isBuiltIn = isStandIn || isBuiltInUrl(url);
   beginHistory(url);
   page.document = createDocument(html);
   const base = page.document.querySelector('base[href]');
   if (base) page.baseHref = absoluteUrl(base.getAttribute('href'));
 
-  installMembers(standsForMedia);
+  installMembers(isStandIn);
   if (isBuiltInUrl(url)) globalThis.supernova = supernovaApi;
   installElementNames();
   readImportMap(page.document);
-  runDocument(standsForMedia).catch(logError);
+  runDocument(isStandIn).catch(logError);
 };

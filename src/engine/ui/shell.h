@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: MIT
 //
 // Everything in the window that is not the page: the toolbar, the navigation bar of the home
-// page, the keyboard, the list of a <select> and the video controls.
+// page, the keyboard, the list of a <select>, the menu, the bar of "find in page" and the video
+// controls.
 //
 // The Shell decides who gets a touch, how much room is left for the page, and what has to be
 // painted. The parts themselves know nothing of each other. It is painted independently of the
 // page, so that no page, however slow, can hold up a finger.
 #pragma once
+#include "engine/ui/find_bar.h"
 #include "engine/ui/keyboard.h"
 #include "engine/ui/list_picker.h"
+#include "engine/ui/menu_sheet.h"
 #include "engine/ui/navigation_bar.h"
 #include "engine/ui/painter.h"
 #include "engine/ui/toolbar.h"
@@ -33,6 +36,10 @@ public:
     KeyboardClosed,  // by a person
     ListItemChosen,  // text: its number
     ToolbarHidden,   // text: "hidden" or "shown", as the person wants it from now on
+    SetZoom,         // text: percent
+    SetDesktopSite,  // text: "desktop" or "mobile"
+    Find,            // text: the words to look for in the page, "" for no more
+    FindNext,        // text: how many places further, "1" or "-1"
     PageAreaChanged, // page_top(), page_height() or covered_lines() gives something else now
   };
 
@@ -80,20 +87,30 @@ public:
   // 100: nothing is awaited.
   void set_progress(int percent);
 
-  /* ---- keyboard and lists: the "panel" at the window's lower end ---- */
+  // What the menu shows.
+  void set_menu(const MenuSheet::State &state) { menu_.set_state(state); }
+
+  /* ---- find in page ---- */
+
+  bool is_finding() const { return find_bar_.is_open(); }
+
+  // `current` of `count` places is shown; 0 is the first one.
+  void set_find_result(int current, int count) { find_bar_.set_result(current, count); }
+
+  void close_find_bar();
+
+  /* ---- keyboard, lists and menu: the "panel" at the window's lower end ---- */
 
   void open_keyboard(InputKind kind, const std::string &value, const std::string &hint);
   void open_list(const std::vector<std::string> &rows, int chosen);
   void close_panel();
 
-  bool panel_open() const { return keyboard_.is_open() || list_.is_open(); }
+  bool panel_open() const { return keyboard_.is_open() || list_.is_open() || menu_.is_open(); }
+
+  // It is a list or the keyboard, and belongs to a field of the page.
+  bool panel_is_for_page() const;
 
   bool keyboard_open() const { return keyboard_.is_open(); }
-
-  // The keyboard is open for the address and not for a field of the page.
-  bool is_editing_address() const {
-    return keyboard_.is_open() && keyboard_.kind() == InputKind::AddressBar;
-  }
 
   void set_text(const std::string &text) { keyboard_.set_text(text); }
 
@@ -115,6 +132,9 @@ public:
   // kind is one of TOUCH_... in abi/engine_api.h. Returns false if the touch is the page's.
   bool touch(int kind, int x, int y, unsigned now);
 
+  // Here is a button that leads away from the page: back, home, reload or stop.
+  bool leaves_page_at(int x, int y) const;
+
   // Repeats keys that are held down and hides the toolbar in time. Returns the milliseconds until
   // the next call is due.
   int tick(unsigned now);
@@ -129,7 +149,17 @@ public:
 
 private:
   // Who has the finger until it is lifted.
-  enum class Holder { None, HeadUnit, Toolbar, Navigation, Keyboard, List };
+  enum class Holder {
+    None,
+    HeadUnit,
+    Toolbar,
+    FindBar,
+    Navigation,
+    Keyboard,
+    List,
+    Menu,
+    BesideMenu, // which only closes it
+  };
 
   int panel_top() const;
   bool hides_toolbar() const;
@@ -148,7 +178,12 @@ private:
   void cancel_touch();
   void perform(Toolbar::Button button, unsigned now);
   void hide_or_keep_toolbar(unsigned now);
+  void perform(FindBar::Button button);
+  void perform(MenuSheet::Command command);
   void edit_address();
+  void edit_words_to_find();
+  void open_menu();
+  void close_panel_for_good();
   void invalidate_all();
 
   int width_ = 0, height_ = 0, banner_height_ = 0;
@@ -162,8 +197,10 @@ private:
 
   Painter presenter_;
   Toolbar toolbar_;
+  FindBar find_bar_;
   NavigationBar navigation_;
   Keyboard keyboard_;
   ListPicker list_;
+  MenuSheet menu_;
   VideoControls video_controls_;
 };

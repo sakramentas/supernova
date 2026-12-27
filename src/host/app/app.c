@@ -55,9 +55,10 @@ void app_tick(void) {
   engine_thread_set_visible(1);
 }
 
-void app_poll(void) {
+void app_poll(int unit_is_busy) {
   video_poll(engine_thread_is_visible());
-  requests_poll();
+  requests_poll(!unit_is_busy);
+  engine_thread_check();
   if (engine_thread_wants_full_screen()) {
     host_request_full_screen();
   }

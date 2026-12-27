@@ -7,7 +7,7 @@
 
 Each scenario starts with fresh drives, and passes only if its effect was seen: "0 problems" alone
 also comes out when a tap has missed its button. They run one after the other, because the
-simulator measures time; all of them take about seven minutes. Logs, pictures and drives of each are
+simulator measures time; all of them take about eight minutes. Logs, pictures and drives of each are
 in out/scenarios/NAME.
 
 Most scenarios open https://packagist.org, one https://hackage.haskell.org.
@@ -81,9 +81,13 @@ class Scenario:
     environment: dict[str, str] = field(default_factory=dict)
     site: str = ""  # runs an app of this site instead of the browser
     prepare: Callable[[Unit], None] = lambda unit: None
-    log_has: tuple[str, ...] = ()
+    # second, state: the hardware button makes it 2 (closed); 3 is the open tile, 4 the full screen
+    states: tuple[tuple[float, int], ...] = ()
+    ends_with: int = 0  # the program's exit code
+    log_has: tuple[str, ...] = ()  # in what the simulator and the program say
     files: tuple[str, ...] = ()  # on the drives
     no_files: tuple[str, ...] = ()
+    texts: dict[str, str] = field(default_factory=dict)  # a file on the drives, what is in it
 
 
 def make_site_package(folder: Path, number: int, part: str, site: str = SITE) -> Path:
@@ -122,12 +126,28 @@ def old_site_app(unit: Unit) -> None:
     (app / "data/storage.json").write_text('{"signed": "in"}')
 
 
+BUSY_PAGE = """<!DOCTYPE html><title>Busy</title><h1>A page that never rests</h1>
+<p>Its script works without an end, again and again.</p>
+<script>setInterval(() => { for (;;); }, 50)</script>"""
+
+
+def busy_page(unit: Unit) -> None:
+    """The first tile of the start page leads to a page that never rests."""
+    (unit.app(BROWSER) / "app/web/demos/busy.html").write_text(BUSY_PAGE)
+    tile = {"url": "app://local/demos/busy.html", "title": "Busy", "icon": "globe"}
+    unit.write_storage({"quick-access": [tile]})
+
+
 FIRST_TILE = (110, 690)
 SAVE_BUTTON = (384, 492)
 FAVORITES_TAB = (295, 872)
 MENU_OF_FIRST_APP = (706, 232)
 FIRST_ACTION = (204, 315)
+HOME_BUTTON = (125, 87)
 HIDE_BUTTON = (717, 87)
+MENU_BUTTON = (651, 87)  # in a site app
+ZOOM_IN = (680, 728)
+DESKTOP_VIEW = (680, 802)
 PAGE_IS_THERE = r"paint \d+; [1-9]\d{2,} nodes"
 NEW_APP = f"HDD3/Qt/0x{FIRST_SITE_APP:08X}/app"
 MAKE_AN_APP = {
@@ -139,10 +159,11 @@ INSTALLED = (f"{NEW_APP}/site-f0.exe", f"{NEW_APP}/web/media.js", "SD/Qt/APPICON
 
 SCENARIOS = {
     "start": Scenario(
-        "the start page, then the Favorites tab",
+        "the start page, then the Favorites tab; the app's icon was lost and comes back",
         seconds=11,
         taps=[(7, *FAVORITES_TAB)],
         log_has=(r"\[host\] first frame", r"\[web\] ms: "),
+        files=("SD/Qt/APPICON/0x000000E3001.png", "SD/Qt/OTAICON/0x000000E3001.png"),
     ),
     "site": Scenario(
         "a site from the internet as an app",
@@ -157,6 +178,14 @@ SCENARIOS = {
         taps=[(14, *HIDE_BUTTON)],
         log_has=(r"\[web\] ms: ",),
         files=("HDD3/Qt/0x000000E4/data/toolbar.txt",),
+    ),
+    "menu": Scenario(
+        "the menu makes the page larger and asks for the one for computers",
+        site="https://hackage.haskell.org/",
+        seconds=30,
+        taps=[(12, *MENU_BUTTON), (14, *ZOOM_IN), (18, *DESKTOP_VIEW)],
+        log_has=(r"(?s)\[net\] status 200.*\[net\] status 200",),
+        texts={"HDD3/Qt/0x000000E4/data/site-settings.txt": "hackage.haskell.org 110 desktop\n"},
     ),
     "video": Scenario(
         "the bundled film with sound, while the car is parked and then drives",
@@ -198,6 +227,26 @@ SCENARIOS = {
         log_has=(r"QtArbiter got the request 0 for 0x000000F0", r"order 3 for 0xf0 ends with 3, 0"),
         files=(*INSTALLED[:2], "HDD3/Qt/0x000000F0/data/storage.json"),
     ),
+    "busy-page": Scenario(
+        "the hardware button, and then Home, while a page keeps the engine busy",
+        seconds=26,
+        prepare=busy_page,
+        taps=[(7, *FIRST_TILE), (20, *HOME_BUTTON)],
+        states=((12, 2), (16, 4)),
+        log_has=(
+            r"sim: thread priority 7",  # the engine gives way to everything in the unit
+            r"(?s)\[host\] hidden.*\[host\] shown",
+            r"(?s)(a new world.*){3}",  # the start page, the busy one, the start page
+        ),
+    ),
+    "silent-unit": Scenario(
+        "the unit never answers a request: the program notes it and ends; the screen is not black",
+        site=SITE,
+        seconds=40,
+        environment={"UNIT": "silent"},
+        ends_with=3,
+        log_has=(r"silent for 2 s: asking for the way to a server",),
+    ),
     "no-network-rules": Scenario(
         "a unit whose firewall takes no rules: the program tells it instead of ending",
         site=SITE,
@@ -225,6 +274,8 @@ def run(name: str, scenario: Scenario) -> list[str]:
     command = ["xvfb-run", "-a", "-s", "-screen 0 1024x1280x24", sys.executable]
     command += [ROOT / "tools/simulator/simulate.py", unit.app(number) / "app/web.exe"]
     command += ["--id", hex(number), "--root", unit.drives, "--cpu", CPU, "--state", "0.5,4"]
+    for second, state in scenario.states:
+        command += ["--state", f"{second * SLOWER},{state}"]
     for second, x, y in scenario.taps:
         command += ["--tap", f"{second * SLOWER},{x},{y}"]
         command += ["--shot", f"{second * SLOWER - 0.5},{folder}/{second:g}s.png"]
@@ -239,13 +290,14 @@ def run(name: str, scenario: Scenario) -> list[str]:
             stderr=subprocess.STDOUT,
             timeout=end * 4 + 60,
         )
-    unit.log = log_file.read_text(errors="replace")
+    logs = [log_file, *sorted((unit.app(number) / "data").glob("*.log"))]
+    unit.log = "\n".join(path.read_text(errors="replace") for path in logs)
     return problems(scenario, unit, result.returncode)
 
 
 def problems(scenario: Scenario, unit: Unit, code: int) -> list[str]:
     found = []
-    if code:
+    if code != scenario.ends_with:
         found.append(f"the simulator ended with {code}")
     if not re.search(r"\b0 problems", unit.log):
         found.append("the simulated unit has complaints")
@@ -257,6 +309,13 @@ def problems(scenario: Scenario, unit: Unit, code: int) -> list[str]:
     ]
     found += [f"missing: {file}" for file in scenario.files if not (unit.drives / file).exists()]
     found += [f"left behind: {file}" for file in scenario.no_files if (unit.drives / file).exists()]
+    for file, text in scenario.texts.items():
+        path = unit.drives / file
+        has = path.read_text(errors="replace") if path.is_file() else "nothing"
+        if text not in has:
+            found.append(f"{file} has {has!r}, not {text!r}")
+    if scenario.ends_with:
+        return found  # it was gone before the last picture
     picture = unit.folder / "end.png"
     if not picture.is_file():
         found.append("no picture at the end")

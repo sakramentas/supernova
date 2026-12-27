@@ -9,6 +9,7 @@
 #include "host/host.h"
 #include "host/system/files.h"
 #include "host/system/library.h"
+#include "host/system/watchdog.h"
 
 namespace {
 
@@ -79,15 +80,18 @@ QObject *hmi_signal_source() {
 }
 
 Layout hmi_layout() {
+  WatchedStep step(L"asking the HMI for the place");
   const SystemUi *ui = static_cast<const SystemUi *>(system_ui);
   return (ui->*layout_method)();
 }
 
 void hmi_accept_change() {
+  WatchedStep step(L"agreeing to a change of the tile");
   methods.report_will_done(system_ui, PAUSING_NO_CAPTURE);
 }
 
 void hmi_finish_change() {
+  WatchedStep step(L"reporting the end of a change of the tile");
   methods.report_did_done(system_ui, DRAWING_DONE);
 }
 
@@ -95,11 +99,13 @@ void hmi_finish_change() {
 void host_request_full_screen(void) {
   ihu_log(L"[host] asking for full screen");
   if (system_ui) {
+    WatchedStep step(L"asking for full screen");
     methods.request_full_screen(system_ui);
   }
 }
 
 void hmi_describe_tile(bool closed) {
+  WatchedStep step(L"describing the closed tile");
   wchar_t icon[PATH_CAPACITY];
   wsprintfW(icon, L"%stile.png", host_program_dir());
   // The called function takes over the three strings and frees them. So they are made in plain

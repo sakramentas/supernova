@@ -32,5 +32,5 @@ status=0
 xvfb-run -a -s "-screen 0 1024x1280x24" "${PYTHON:-deps/venv/bin/python}" \
   tools/simulator/simulate.py "$app/web.exe" --id "$id" --root "$drives" "$@" >"$log" 2>&1 || status=$?
 
-grep -vE "not implemented|libEGL|sim: a rule" "$log" | cut -c1-240 | tail -n "${LINES_SHOWN:-16}"
+cat "$log" "${app%/app}"/data/*.log 2>/dev/null | grep -vE "not implemented|libEGL|sim: a rule" | cut -c1-240 | tail -n "${LINES_SHOWN:-16}"
 exit "$status"

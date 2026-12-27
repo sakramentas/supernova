@@ -42,7 +42,7 @@ export const translateCss = css =>
 const linkContents = async (from, to) => {
   await mkdir(to);
   for (const name of await readdir(from)) {
-    if (/^(storage.*\.json|language\.txt)$/.test(name)) continue; // left by a run by hand
+    if (/^(storage.*\.json|(language|site-settings)\.txt)$/.test(name)) continue; // left by a run by hand
     await symlink(join(from, name), join(to, name));
   }
 };
@@ -94,8 +94,9 @@ const typeOf = path => {
 /**
  * Serves a small site and opens its page.
  * @param {string} html  The page. It tells what it sees with console.log.
- * @param {{ steps?: string[], files?: Record<string, string> }} [options]
- *   files: what else the site has, by path. "/slow" answers after three seconds.
+ * @param {{ steps?: string[], files?: Record<string, string | Function> }} [options]
+ *   files: what else the site has, by path; a function gets the request and returns the contents.
+ *   "/slow" answers after three seconds.
  */
 export const visit = async (html, { steps = [], files = {} } = {}) => {
   const contents = { '/': html, ...files };
@@ -104,7 +105,8 @@ export const visit = async (html, { steps = [], files = {} } = {}) => {
       setTimeout(() => response.end('late'), 3000);
       return;
     }
-    const body = contents[request.url];
+    const content = contents[request.url];
+    const body = typeof content === 'function' ? content(request) : content;
     response.writeHead(body === undefined ? 404 : 200, { 'Content-Type': typeOf(request.url) });
     response.end(body);
   });

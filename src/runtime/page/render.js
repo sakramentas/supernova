@@ -25,7 +25,7 @@ import { loadLink } from './links.js';
 import { renderBackdrop } from './overlay.js';
 import { runAddedScript } from './scripts.js';
 import { page } from './state.js';
-import { cssOfLink, cssOfStyleElement, isRenderingHeld } from './style-sheets.js';
+import { isRenderingHeld, sheetOfStyleElement, sheetsOfLink } from './style-sheets.js';
 
 const NODE_END = -1; // linkedom's mark for the end of an element
 const ELEMENT = 1;
@@ -63,21 +63,26 @@ const INVISIBLE_ELEMENTS = new Set([
  * What browsers do by default and the engine's own sheet does not. In a layer, and in the first
  * one, it gives way to every rule of the page.
  */
-const DEFAULT_STYLES = '@layer browser-defaults{[hidden]{display:none}}\n';
+const DEFAULT_STYLES = '@layer browser-defaults{[hidden]{display:none}}';
+
+/** The number of its sheet, or 0 */
+let defaultSheet = 0;
 
 const FRAME_MIN_SIZE = 40; // px: smaller ones are for counting visitors
 const FRAME_MAX_HEIGHT = 420; // px
 const FRAME_DEFAULT_HEIGHT = 120; // px
 
-/** @type {string | null} The sheets that the engine has */
-let shownStyles = null;
+/** The engine wants the document again with the next renderIfChanged(). */
+export const renderAnew = () => {
+  changes.dirty = true;
+};
 
 /** Adds the element's attributes to the parts of its start tag, except those in `without`. */
 const writeAttributes = (html, element, without) => {
   let attribute = element[NEXT];
   for (; attribute?.nodeType === ATTRIBUTE; attribute = attribute[NEXT]) {
     const { name } = attribute;
-    if (without?.includes(name)) continue;
+    if (without?.includes(name) || (page.isPlain && name === 'style')) continue;
     const value = String(attribute[VALUE]);
     const shownValue = name === 'style' ? prepareStyleAttribute(value) : value;
     html.push(' ', name, '="', escapeHtml(shownValue), '"');
@@ -152,22 +157,34 @@ const writeOrdinaryElement = (html, element) => {
   return false;
 };
 
+const addSheets = (sheets, element, numbers) => {
+  const media = element.getAttribute('media') || '';
+  for (const number of numbers) {
+    sheets.numbers.push(number);
+    sheets.media.push(media === 'all' ? '' : media);
+  }
+};
+
+const showSheets = ({ numbers, media }) => {
+  defaultSheet ||= native.addStyleSheet(DEFAULT_STYLES);
+  if (page.isPlain) native.showStyleSheets([defaultSheet], ['']);
+  else native.showStyleSheets([defaultSheet, ...numbers], ['', ...media]);
+};
+
 /**
  * Writes the start of an element, or all of it.
  * @param {string[]} html  Where the parts of the page are collected
- * @param {string[]} styles  Where its style sheets are collected
+ * @param {{ numbers: number[], media: string[] }} sheets  Where its style sheets are collected
  * @returns {boolean} Whether its content and its end tag are still to be written
  */
-const writeElement = (html, styles, element) => {
+const writeElement = (html, sheets, element) => {
   switch (element.localName) {
     case 'style':
-      styles.push(cssOfStyleElement(element));
+      addSheets(sheets, element, [sheetOfStyleElement(element)]);
       return false;
-    case 'link': {
-      const css = cssOfLink(element);
-      if (css !== null) styles.push(css);
+    case 'link':
+      addSheets(sheets, element, sheetsOfLink(element));
       return false;
-    }
     case 'canvas':
       html.push(renderCanvas(element));
       return false;
@@ -188,7 +205,7 @@ const renderOverlay = () => renderDialog() || renderBlankPageNotice();
 
 const renderDocument = () => {
   const html = ['<!DOCTYPE html>'];
-  const styles = [];
+  const sheets = { numbers: [], media: [] };
   let hasBodyEnd = false;
   beginRendering();
 
@@ -200,7 +217,7 @@ const renderDocument = () => {
         html.push(escapeHtml(node[VALUE]));
         break;
       case ELEMENT:
-        if (!writeElement(html, styles, node)) node = node[END];
+        if (!writeElement(html, sheets, node)) node = node[END];
         break;
       case NODE_END: {
         const name = node[START].localName;
@@ -215,11 +232,7 @@ const renderDocument = () => {
   }
   if (!hasBodyEnd) html.push(renderOverlay());
 
-  const css = DEFAULT_STYLES + styles.join('\n');
-  if (css !== shownStyles) {
-    shownStyles = css;
-    native.setStyles(css);
-  }
+  showSheets(sheets);
   return html.join('');
 };
 

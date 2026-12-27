@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //
-// The bar above the page: back, home, the address, save, reload and full screen (or, in the app of
-// one site, a button that hides the bar), with the
-// gradient line below that also shows how far a page has come. Above it, in an open tile, lies
+// The bar above the page: back, home, the address, save, reload, the menu and full screen (or, in
+// the app of one site, a button that hides the bar), with the gradient line below that also shows
+// how far a page has come. Above it, in an open tile, lies
 // the banner of the head unit, where the page's title is written.
 #pragma once
 #include "engine/ui/painter.h"
@@ -13,7 +13,7 @@
 
 class Toolbar {
 public:
-  enum class Button { Back, Home, Address, SaveSite, ReloadOrStop, FullScreen, HideOrKeep };
+  enum class Button { Back, Home, Address, SaveSite, ReloadOrStop, Menu, FullScreen, HideOrKeep };
 
   // `top` is the first line below the head unit's banner.
   void layout(int width, int top, bool full_screen);
@@ -39,12 +39,16 @@ public:
 
   // A finger comes down at x, y. The button acts when it is lifted.
   void press(int x, int y);
+  // The button at this place, if there is one.
+  std::optional<Button> button_at(int x, int y) const;
   std::optional<Button> release();
   void cancel();
 
   void invalidate();
   void paint(Painter &painter);
-  // Paints the gradient line alone, on top of the page's first lines.
+  // Paints the gradient line alone: below something else that has the toolbar's place, or on top
+  // of the page's first lines.
+  void paint_progress_only(Painter &painter);
   void paint_progress_over_page(Painter &painter);
 
   void invalidate_progress() { progress_stale_ = true; }

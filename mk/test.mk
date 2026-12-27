@@ -16,8 +16,9 @@ test-pages: ## Code of our own pages
 HOST_TESTED := \
   app/error_page app/files app/language app/services \
   http/cookie http/response http/url \
-  site_apps/installed site_apps/manifest site_apps/package site_apps/places \
+  site_apps/installed site_apps/launcher_icons site_apps/manifest site_apps/package site_apps/places \
   site_apps/site_app_name site_apps/zip_writer \
+  system/memory_status \
   util/coredll util/wide_strings \
   video/stream_response
 HOST_TESTS := $(wildcard tests/host/*.c)
@@ -39,8 +40,9 @@ build/tests/obj/%.o: %.c $(HOST_TEST_HEADERS)
 	@mkdir -p $(@D)
 	clang $(HOST_TEST_CFLAGS) -c $< -o $@
 
-# This test includes the file that it tests.
+# These tests include the files that they test.
 build/tests/obj/tests/host/cookies_test.o: src/host/http/cookies.c
+build/tests/obj/tests/host/log_test.o: src/host/system/log.c
 
 test-media: ## The media player, on a simulated host: no network, no waiting
 	$(MAKE) TARGET=desktop build/desktop/tests/media-tests

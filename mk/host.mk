@@ -34,9 +34,10 @@ $(HOST)/%.o: src/host/%.s
 	@mkdir -p $(@D)
 	clang --target=thumbv7-pc-windows-msvc -mfpu=neon -c $< -o $@
 
+# Without the SDK's log, which src/host/system/log.c replaces.
 $(HOST)/sdk/ihulib.o: $(IHU_SDK)/crt/ihulib.c
 	@mkdir -p $(@D)
-	$(HOST_CC) -c $< -o $@
+	$(HOST_CC) -Dihu_log=ihu_sdk_log -Dihu_log_to_file=ihu_sdk_log_to_file -c $< -o $@
 
 $(HOST)/sdk/entry.o: $(IHU_SDK)/crt/entry.s
 	@mkdir -p $(@D)

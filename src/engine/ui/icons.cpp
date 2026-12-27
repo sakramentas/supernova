@@ -159,6 +159,30 @@ void draw_icon(plutovg_canvas_t *canvas, Icon icon, float x, float y, uint32_t a
     }
     break;
   }
+  case Icon::Menu:
+    for (float y : {-10.f, 0.f, 10.f}) {
+      pen.circle(0, y, 2.7f);
+    }
+    pen.fill();
+    break;
+  case Icon::Zoom:
+    pen.lines({{-7, -3}, {1, -3}});
+    pen.lines({{-3, -7}, {-3, 1}});
+    pen.stroke();
+    [[fallthrough]];
+  case Icon::Search:
+    pen.circle(-3, -3, 10);
+    pen.stroke();
+    pen.lines({{4.5f, 4.5f}, {13, 13}});
+    pen.stroke();
+    break;
+  case Icon::Screen:
+    pen.round_rect(-14, -12, 28, 19, 3);
+    pen.stroke();
+    pen.lines({{0, 7}, {0, 13}});
+    pen.lines({{-7, 13}, {7, 13}});
+    pen.stroke();
+    break;
   case Icon::Backspace:
     pen.shape({{-15, 0}, {-6, -10}, {14, -10}, {14, 10}, {-6, 10}});
     pen.lines({{0, -4}, {8, 4}});

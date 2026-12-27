@@ -18,12 +18,17 @@
 /**
  * @typedef {object} Native
  *
- * The page's picture
+ * The page's picture. All lengths are pixels of CSS, whatever the zoom.
  * @property {(html: string) => void} setDocument
  *   Replaces the document that is shown. It is laid out when the present renderDocument hook
  *   returns, not before.
- * @property {(css: string) => void} setStyles
- *   Replaces the page's style sheets, all in one text. Reading them again is expensive.
+ * @property {(css: string) => number} addStyleSheet
+ *   Keeps a style sheet, in modern CSS, outside of the scripts' memory, and returns its number.
+ * @property {(sheetNumber: number) => void} dropStyleSheet
+ *   The sheet is not needed any more.
+ * @property {(sheetNumbers: number[], mediaQueries: string[]) => void} showStyleSheets
+ *   The sheets that count from now on, the strongest one last. Each has a media query, which can be
+ *   empty.
  * @property {(css: string) => string} lowerCss
  *   Translates modern CSS into what the layout library knows (src/engine/css_compat.h).
  * @property {(nodeNumber: number) => (number[] | null)} elementBox
@@ -49,6 +54,9 @@
  *   document.cookie as well, stores it. Without arguments, deletes all cookies of all sites.
  *
  * Where we are
+ * @property {() => string} userAgent
+ *   How the browser introduces itself to this site; it depends on the view that a person has
+ *   chosen for it.
  * @property {(url: string, replace: 0 | 1, postBody?: string) => void} navigate
  *   Opens another page. replace: it takes the place of this one in the list of visited pages.
  *   postBody: the data of a form that is sent with POST.
@@ -99,9 +107,9 @@
  * @typedef {object} Hooks
  *
  * What the engine calls. main.js puts them together.
- * @property {(url: string, html: string, standsForMedia: boolean) => void} startPage
- *   Called once, right after the runtime has started. standsForMedia: the page is one of ours
- *   that plays the media file at this address.
+ * @property {(url: string, html: string, isStandIn: boolean) => void} startPage
+ *   Called once, right after the runtime has started. isStandIn: the page is one of ours that is
+ *   shown at this address instead of what is there, such as the player for a media file.
  * @property {(now: number) => number} runTimers
  *   Called all the time. Returns the milliseconds until the next call is due.
  * @property {() => void} renderDocument
@@ -119,6 +127,8 @@
  *   The toolbar's back button. False if the page has no step of its own to go back to.
  * @property {() => void} starPressed  The toolbar's star.
  * @property {(url: string) => void} imageWanted  Answered with setImage.
+ * @property {(layoutIsHopeless: boolean) => void} stopPageScripts
+ *   The page keeps the engine busy without an end: none of its scripts gets another turn.
  * @property {(id: number, status: number, headers: string, body: ArrayBuffer) => void} fetchDone
  *   A status of 0 or less: no answer; headers may say why.
  * @property {(from: string, name: string) => string} resolveModule
@@ -130,6 +140,9 @@
  *   One of our buttons on a video: play, seek, step, mute, solo (full screen) or allow (the person
  *   has confirmed that the car is parked).
  * @property {() => void} resized
+ * @property {() => void} zoomed
+ *   All lengths of the page mean something else now: hands over the style sheets and the document
+ *   once more.
  * @property {() => void} scrolled
  * @property {() => void} pageLeft
  *   The last call: the page is about to be thrown away. Tells it so and saves its storage.

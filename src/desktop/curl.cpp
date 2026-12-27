@@ -63,8 +63,8 @@ static string read_all(const string &path) {
   return string(std::istreambuf_iterator<char>(file), {});
 }
 
-CurlAnswer curl_fetch(const string &method, const string &url, const char *headers,
-                      const void *body, unsigned body_size) {
+CurlAnswer curl_fetch(const string &method, const string &url, const char *user_agent,
+                      const char *headers, const void *body, unsigned body_size) {
   temporary_folder_used = true;
   const string headers_file = temporary_folder() + "/headers";
   const string body_file = temporary_folder() + "/body";
@@ -74,7 +74,7 @@ CurlAnswer curl_fetch(const string &method, const string &url, const char *heade
 
   string command = CURL_PROGRAM + " -sSL --suppress-connect-headers --max-time 20 --compressed";
   command += " -D " + shell_quote(headers_file) + " -o " + shell_quote(body_file);
-  command += " -X " + shell_quote(method) + " ";
+  command += " -X " + shell_quote(method) + " -A " + shell_quote(user_agent) + " ";
   if (body) {
     std::ofstream(request_file, std::ios::binary).write((const char *)body, body_size);
     command += "--data-binary @" + shell_quote(request_file) + " ";

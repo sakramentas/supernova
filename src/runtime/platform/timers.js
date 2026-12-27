@@ -34,6 +34,12 @@ export const setTimeout = (callback, delay, ...args) => addTimer(callback, delay
 
 export const setInterval = (callback, delay, ...args) => addTimer(callback, delay, args, true);
 
+/** For a page whose scripts are stopped */
+export const clearAllTimers = () => {
+  timers.clear();
+  frameRequests = [];
+};
+
 export const clearTimer = id => {
   timers.delete(id);
 };

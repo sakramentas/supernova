@@ -9,6 +9,7 @@
 #include <thread>
 #include <vector>
 
+#include "abi/user_agent.h"
 #include "desktop/app_files.h"
 #include "desktop/basic_host.h"
 #include "desktop/curl.h"
@@ -33,6 +34,7 @@ struct Answer {
 struct Navigation {
   string url; // "" when there is none
   int serial = 0;
+  int options = 0; // REQUEST_...
 };
 
 static const Settings *settings;
@@ -63,16 +65,19 @@ static int write_file(const char *name, const void *data, unsigned size) {
   return app_file_write(name, data, size);
 }
 
-static void fetch(int id, const char *method, const char *url, const char *headers,
-                  const void *body, unsigned size, int allow_cached) {
-  (void)allow_cached; // nothing is kept here
-  answers.push_back({id, curl_fetch(method, url, headers, body, size)});
+static const char *user_agent(int options) {
+  return options & REQUEST_DESKTOP_SITE ? USER_AGENT_DESKTOP : USER_AGENT_MOBILE;
 }
 
-static void navigate(const char *url, int serial, int allow_cached, const char *post_body) {
-  next_page = {url, serial};
+static void fetch(int id, const char *method, const char *url, const char *headers,
+                  const void *body, unsigned size, int options) {
+  answers.push_back({id, curl_fetch(method, url, user_agent(options), headers, body, size)});
+}
+
+static void navigate(const char *url, int serial, int options, const char *post_body) {
+  next_page = {url, serial, options};
   fprintf(stderr, "open %s", url);
-  if (allow_cached) {
+  if (options & REQUEST_ALLOW_CACHED) {
     fprintf(stderr, " (from the cache, if there was one)");
   }
   if (post_body) { // the page comes with a GET all the same
@@ -127,6 +132,34 @@ static char *cookies(const char *url, const char *set_cookie) {
   return all.empty() ? nullptr : strdup(all.c_str());
 }
 
+// A finger that comes down while the engine works, for the step "press".
+static struct {
+  bool is_expected;
+  unsigned due_at;
+  int x, y;
+} next_finger;
+
+static int waiting_touch(int *x, int *y) {
+  if (!next_finger.is_expected || (int)(desktop_ticks() - next_finger.due_at) < WAITING_TOUCH_MS) {
+    return 0;
+  }
+  *x = next_finger.x;
+  *y = next_finger.y;
+  return 1;
+}
+
+int desktop_host_press_while_working(int x, int y, int after_ms) {
+  next_finger = {true, desktop_ticks() + (unsigned)after_ms, x, y};
+  desktop_host_run(after_ms);
+  next_finger.is_expected = false;
+  const int waited = (int)(desktop_ticks() - next_finger.due_at);
+  desktop_engine()->touch(TOUCH_DOWN, x, y);
+  desktop_host_run(1);
+  desktop_engine()->touch(TOUCH_UP, x, y);
+  desktop_host_run(1);
+  return waited;
+}
+
 static EngineHost make_engine_host() {
   EngineHost host = {};
   set_basic_functions(&host);
@@ -140,6 +173,7 @@ static EngineHost make_engine_host() {
   host.site_app_command = site_app_command;
   host.site_apps_json = site_apps_json;
   host.cookies = cookies;
+  host.waiting_touch = waiting_touch;
   return host;
 }
 
@@ -165,7 +199,7 @@ static void load_page(const Navigation &page) {
     engine->load(page.serial, url.c_str(), html.c_str(), (unsigned)html.size(), LOAD_PAGE);
     return;
   }
-  CurlAnswer answer = curl_fetch("GET", url, "", nullptr, 0);
+  CurlAnswer answer = curl_fetch("GET", url, user_agent(page.options), "", nullptr, 0);
   bool is_video = answer.headers.find("video/") != string::npos;
   engine->load(page.serial, url.c_str(), answer.body.c_str(), (unsigned)answer.body.size(),
                is_video ? LOAD_MEDIA : LOAD_PAGE);

@@ -58,13 +58,14 @@ void Navigation::request(const string &url, int history_step, const char *post_b
   } else if (needs_explanation(url)) {
     stand_in = STREAMING_PAGE;
   }
-  const bool allow_cached = history_step > 0;
+  const int options = (history_step > 0 ? REQUEST_ALLOW_CACHED : 0) |
+                      (site_settings_.of(url).wants_desktop_site ? REQUEST_DESKTOP_SITE : 0);
   if (stand_in) {
     represented_url_ = url;
-    host_.navigate(stand_in, awaited_serial_, allow_cached, nullptr);
+    host_.navigate(stand_in, awaited_serial_, options, nullptr);
   } else {
     represented_url_.clear();
-    host_.navigate(url.c_str(), awaited_serial_, allow_cached, post_body);
+    host_.navigate(url.c_str(), awaited_serial_, options, post_body);
   }
 }
 
@@ -102,7 +103,7 @@ Navigation::Arrival Navigation::arrive(const char *url, bool is_error_page) {
   if (history_step_ == ADD_TO_HISTORY) {
     const bool is_worth_returning = !page_.url.empty() && !page_.is_error_page;
     if (is_worth_returning && page_.url != arrival.url) {
-      history_.push_back({page_.url, view_.scroll_top});
+      history_.push_back({page_.url, view_.scroll_top / view_.zoom()});
     }
   } else if (history_step_ > 0 && (size_t)history_step_ <= history_.size()) {
     const size_t remaining = history_.size() - (size_t)history_step_;

@@ -22,9 +22,10 @@ struct CurlAnswer {
   std::string body;
 };
 
-// Sends a request and waits for the whole answer. Follows redirections. body: may be 0.
-CurlAnswer curl_fetch(const std::string &method, const std::string &url, const char *headers,
-                      const void *body, unsigned body_size);
+// Sends a request and waits for the whole answer. Follows redirections. user_agent: one of
+// abi/user_agent.h; body: may be 0.
+CurlAnswer curl_fetch(const std::string &method, const std::string &url, const char *user_agent,
+                      const char *headers, const void *body, unsigned body_size);
 
 // Deletes the temporary files of curl_fetch(). To be called at the end of the program.
 void curl_clean_up();

@@ -202,10 +202,10 @@ static void start(HttpRequest *request) {
   }
 }
 
-void requests_poll(void) {
+void requests_poll(int may_begin) {
   finish_current();
   take_in_new_requests();
-  if (current) {
+  if (current || !may_begin) {
     return;
   }
   if (!waiting) {

@@ -6,10 +6,10 @@
 #include "host/host.h"
 
 #include "host/system/library.h"
+#include "host/system/log.h"
 #include "host/system/run_log.h"
 
-/* On Windows CE these are constants, not functions of the system. */
-#define CURRENT_THREAD ((HANDLE)65)
+/* On Windows CE this is a constant, not a function of the system. */
 #define CURRENT_PROCESS ((HANDLE)66)
 
 /* The stack size given to CreateThread is what the stack may grow to, not what it begins with. */
@@ -26,16 +26,12 @@ static BOOL set_priority(HANDLE thread, int priority) {
   return set_thread_priority && set_thread_priority(thread, priority);
 }
 
-void host_set_thread_priority(int priority) {
-  set_priority(CURRENT_THREAD, priority);
-}
-
 int host_thread_start(DWORD (*work)(void *), void *arg) {
   return host_thread_start_with_stack(work, arg, DEFAULT_STACK);
 }
 
 int host_thread_start_with_stack(DWORD (*work)(void *), void *arg, unsigned stack) {
-  return host_thread_start_with_priority(work, arg, stack, HOST_PRIORITY_BELOW_NORMAL);
+  return host_thread_start_with_priority(work, arg, stack, HOST_PRIORITY_LOWEST);
 }
 
 int host_thread_start_with_priority(DWORD (*work)(void *), void *arg, unsigned stack,
@@ -51,7 +47,12 @@ int host_thread_start_with_priority(DWORD (*work)(void *), void *arg, unsigned s
 }
 
 void host_abort(void) {
+  log_wait_until_written();
   run_log_copy_to_usb();
+  host_end_now();
+}
+
+void host_end_now(void) {
   TerminateProcess(CURRENT_PROCESS, EXIT_CODE_ABORT);
   for (;;) {
     Sleep(1000);

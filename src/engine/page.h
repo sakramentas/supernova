@@ -29,6 +29,8 @@ struct Page {
 
   std::string url;
   std::string title;
+  /* The site was asked for its page for computers (SiteSettings). */
+  bool is_desktop_site = false;
   /* It only explains why the real page did not come. */
   bool is_error_page = false;
   /* The start page lists it. */
@@ -47,7 +49,8 @@ struct Page {
 
   std::string new_html;
   bool has_new_html = false;
-  /* The page was left at this place and is to return there as soon as it is long enough. */
+  /* The page was left at this place and is to return there as soon as it is long enough. In pixels
+   * of CSS, since the zoom may be another one now. */
   float scroll_top_to_restore = 0;
 
   /* ---- when to lay out, see DocumentUpdater ---- */
@@ -57,6 +60,8 @@ struct Page {
   unsigned typing_ends_at = 0;
   unsigned last_layout_at = 0;
   unsigned rest_after_layout_ms = 0;
+  /* A layout of this page takes longer than anybody would wait. */
+  bool layout_is_hopeless = false;
 
   /* ---- */
 

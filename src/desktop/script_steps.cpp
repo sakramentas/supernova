@@ -68,6 +68,13 @@ static bool step_up(const Arguments &arguments) {
   return true;
 }
 
+static bool step_press(const Arguments &arguments) {
+  const int *numbers = arguments.numbers;
+  int waited = desktop_host_press_while_working(numbers[0], numbers[1], numbers[2]);
+  printf("the finger waited for %d ms\n", waited);
+  return true;
+}
+
 static bool step_drag(const Arguments &arguments) {
   const int *from = arguments.numbers;
   const int *to = arguments.numbers + 2;
@@ -176,6 +183,8 @@ static bool step_stats(const Arguments &) {
 static const Step STEPS[] = {
     {"wait", nullptr, 1, "MS", "lets the page work for so many milliseconds", step_wait},
     {"tap", nullptr, 2, "X,Y", "touches the screen for a moment", step_tap},
+    {"press", nullptr, 3, "X,Y,MS", "touches it in so many ms, even while the engine is busy",
+     step_press},
     {"drag", nullptr, 4, "X0,Y0,X1,Y1", "moves a finger from one place to another", step_drag},
     {"down", nullptr, 2, "X,Y", "puts a finger down and leaves it there", step_down},
     {"up", nullptr, 2, "X,Y", "takes the finger away", step_up},

@@ -24,6 +24,7 @@ The screen has 748 × 856 pixels. `0,0` is at the top left, and the toolbar take
 |---|---|
 | `wait:MS` | lets the page work for so many milliseconds |
 | `tap:X,Y` | touches the screen for a moment |
+| `press:X,Y,MS` | touches it in so many milliseconds, even if the engine is still busy with a page then |
 | `drag:X0,Y0,X1,Y1` | moves a finger from one place to another, for scrolling |
 | `down:X,Y`, `up:X,Y` | puts a finger down; takes it away |
 | `type:TEXT` | presses keys of the keyboard on the screen; `\n` is its OK key |

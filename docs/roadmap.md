@@ -2,10 +2,6 @@
 
 What we would like to do, roughly in this order. Nothing here is a promise. If something appeals to you, say so in an issue, and take it.
 
-## Next: a menu
-
-- **One button with everything about the page**, in the browser and in the site apps: zoom, mobile or desktop view, find in page, reload.
-
 ## Proven in cars
 
 - Reports from cars for the current version: does it install, open sites, play video, how fast is it?
@@ -14,15 +10,18 @@ What we would like to do, roughly in this order. Nothing here is a promise. If s
 ## Faster
 
 - **Keep the programs of sites on the unit.** Their files have a new name for every version, so they never change. The second visit would need neither download nor compilation.
+- **Take over what a page has compiled.** Scripts of big sites need seconds just to be read.
 - **Read HTML in C++**, as we do with CSS already. Today JavaScript does it.
 - **Lay out only what has changed.** Today every change lays out the whole page.
 - **One engine for all site apps** in place of a copy in each.
 
 ## More of the web
 
+- `:lang()` in style sheets
 - `click()` from a page's program follows a link and sends a form, as in other browsers
 - `iframe`, and with it captchas and embedded players
 - `WebSocket`
+- `@font-face`: many sites have their icons in a font of their own
 - `canvas`
 - Subtitles; changing the quality of a stream when the connection gets worse
 - YouTube: its embeddable player starts in our engine, but it needs `MediaSource` and a declared identity of the app
@@ -35,7 +34,9 @@ What we would like to do, roughly in this order. Nothing here is a promise. If s
 
 ## For people
 
-- Back with a swipe from the edge of the screen
+- Back with a swipe from the edge of the screen, and a way forward
+- *Sign out of this site* in the menu
+- Dark pages at night, also for sites that have none
 - The icons of sites in favorites and quick access
 - Supernova's own pages in more languages
 - A light theme

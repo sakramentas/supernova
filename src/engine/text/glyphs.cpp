@@ -30,20 +30,32 @@ constexpr size_t MAX_BITMAP_BYTES = 3u << 20;
 size_t bitmap_bytes;
 
 const int NO_BREAK_SPACE = 0xa0;
-const int ZERO_WIDTH_SPACE = 0x200b;
-const int ZERO_WIDTH_JOINER = 0x200d;
-const int VARIATION_SELECTOR_16 = 0xfe0f; // "show the character before me as an emoji"
 
 const Face &face_or_regular(int face) {
   return faces[faces[face].loaded ? face : FONT_REGULAR];
 }
 
-bool takes_room(unsigned code_point) {
-  return code_point >= ' ' && code_point != ZERO_WIDTH_SPACE && code_point != ZERO_WIDTH_JOINER &&
-         code_point != VARIATION_SELECTOR_16;
+// Characters that only say how to treat their neighbours.
+bool is_invisible(unsigned code_point) {
+  const unsigned SOFT_HYPHEN = 0xad; // a hyphen only at the end of a line, where we break no words
+  const unsigned BYTE_ORDER_MARK = 0xfeff;
+  return code_point < ' ' || code_point == SOFT_HYPHEN || code_point == BYTE_ORDER_MARK ||
+         (code_point >= 0x200b && code_point <= 0x200f) || // width 0, joiners, directions
+         (code_point >= 0x202a && code_point <= 0x202e) || // directions
+         (code_point >= 0x2060 && code_point <= 0x206f) || // joiners and directions
+         (code_point >= 0xfe00 && code_point <= 0xfe0f);   // variants, such as "as an emoji"
+}
+
+// Characters without a meaning of their own. Sites use them for the icons in their own fonts, which
+// we do not load.
+bool is_private(unsigned code_point) {
+  return (code_point >= 0xe000 && code_point <= 0xf8ff) || code_point >= 0xf0000;
 }
 
 Glyph look_up_glyph(int face, unsigned code_point) {
+  if (is_invisible(code_point)) {
+    return {face, stbtt_FindGlyphIndex(&faces[face].info, ' '), 0};
+  }
   Glyph glyph = {face, stbtt_FindGlyphIndex(&faces[face].info, (int)code_point), 0};
   if (!glyph.index && faces[FONT_FALLBACK].loaded && code_point > ' ') {
     const int index = stbtt_FindGlyphIndex(&faces[FONT_FALLBACK].info, (int)code_point);
@@ -52,15 +64,16 @@ Glyph look_up_glyph(int face, unsigned code_point) {
       glyph.index = index;
     }
   }
+  if (!glyph.index && is_private(code_point)) {
+    return {face, stbtt_FindGlyphIndex(&faces[face].info, ' '), 0};
+  }
   if (code_point == NO_BREAK_SPACE) {
     glyph.index = stbtt_FindGlyphIndex(&faces[face].info, ' ');
   }
-  if (takes_room(code_point)) {
-    const stbtt_fontinfo &info = faces[glyph.face].info;
-    int advance, left_side_bearing;
-    stbtt_GetGlyphHMetrics(&info, glyph.index, &advance, &left_side_bearing);
-    glyph.advance = advance * stbtt_ScaleForMappingEmToPixels(&info, 1);
-  }
+  const stbtt_fontinfo &info = faces[glyph.face].info;
+  int advance, left_side_bearing;
+  stbtt_GetGlyphHMetrics(&info, glyph.index, &advance, &left_side_bearing);
+  glyph.advance = advance * stbtt_ScaleForMappingEmToPixels(&info, 1);
   return glyph;
 }
 

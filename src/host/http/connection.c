@@ -2,6 +2,7 @@
 #include "host/http/connection.h"
 #include "host/http/request.h"
 #include "host/http/url.h"
+#include "host/system/watchdog.h"
 #include "host/util/strings.h"
 
 enum {
@@ -32,20 +33,26 @@ int connection_leads_to(const char *host) {
 void connection_switch_to(const char *host) {
   connection_drop();
   memcpy(connection.host, host, (size_t)str_len(host) + 1);
+  const wchar_t *before = watchdog_step(L"asking for the way to a server");
   net_request_host(host); /* if the unit does not take it, the firewall's rule may do alone */
+  watchdog_step(before);
   connection.asked_at = GetTickCount();
 }
 
 void connection_drop(void) {
+  const wchar_t *before = watchdog_step(L"closing a connection");
   connection_close();
   if (connection.firewall_is_open) {
+    watchdog_step(L"closing the firewall");
     net_firewall_close();
   }
   connection.firewall_is_open = 0;
   if (connection.host[0]) {
+    watchdog_step(L"giving back the way to a server");
     net_release_host();
   }
   connection.host[0] = 0;
+  watchdog_step(before);
 }
 
 void connection_drop_if_idle(void) {

@@ -13,7 +13,8 @@ const resolveUrls = (css, sheetUrl) => {
   return css.replace(RELATIVE_URL, (_, quote, url) => `url("${absoluteUrl(url, sheetUrl)}")`);
 };
 
-export const prepareStyleSheet = (css, sheetUrl) => native.lowerCss(resolveUrls(css, sheetUrl));
+/** Hands a style sheet over to the engine and returns its number there. */
+export const addStyleSheet = (css, sheetUrl) => native.addStyleSheet(resolveUrls(css, sheetUrl));
 
 /** Something in a style attribute that the engine's CSS library does not know */
 const NEEDS_TRANSLATION =

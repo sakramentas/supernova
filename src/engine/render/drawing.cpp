@@ -48,12 +48,42 @@ void add_rounded_rect(plutovg_path_t *path, const position &box, const border_ra
   plutovg_path_close(path);
 }
 
+// An inline element, such as a link in a text, has a box in each line. `place` is that of the item.
+static bool get_box_around_lines(const render_item &item, const position &place, position &box) {
+  bool has_boxes = false;
+  float right = 0;
+  float bottom = 0;
+  item.for_inline_boxes([&](const position &line, bool is_first, bool) {
+    box.x = is_first ? (float)line.x : std::min((float)box.x, (float)line.x);
+    box.y = is_first ? (float)line.y : std::min((float)box.y, (float)line.y);
+    right = is_first ? (float)line.right() : std::max(right, (float)line.right());
+    bottom = is_first ? (float)line.bottom() : std::max(bottom, (float)line.bottom());
+    has_boxes = true;
+    return true;
+  });
+  if (has_boxes) {
+    box.width = right - (float)box.x;
+    box.height = bottom - (float)box.y;
+    box.x += place.x;
+    box.y += place.y;
+  }
+  return has_boxes;
+}
+
 bool get_border_box(const element::ptr &element, position &box) {
   const auto item = element ? element->get_render_item() : nullptr;
   if (!item) {
     return false;
   }
   const position content = item->get_placement();
+  if (get_box_around_lines(*item, content, box)) {
+    return true;
+  }
+  if (item->background_origin_box(box)) { // rows of a table have only the area of their cells
+    box.x += content.x;
+    box.y += content.y;
+    return true;
+  }
   const auto padding = item->get_paddings();
   const auto border = item->get_borders();
   const float left = (float)padding.left + (float)border.left;

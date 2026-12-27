@@ -52,6 +52,8 @@ export const openFragment = url => {
   return true;
 };
 
+export const reloadPage = () => native.navigate(page.url, 1);
+
 class Location {
   get href() {
     return page.url;
@@ -84,7 +86,7 @@ class Location {
   }
 
   reload() {
-    native.navigate(page.url, 1);
+    reloadPage();
   }
 
   toString() {

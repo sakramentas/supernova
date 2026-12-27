@@ -127,11 +127,15 @@ const objects = {
   },
 };
 
+/** With a zoom the exact numbers have a fraction. */
+const roundedWidth = () => Math.round(viewportWidth());
+const roundedHeight = () => Math.round(viewportHeight());
+
 const readings = {
-  innerWidth: viewportWidth,
-  innerHeight: viewportHeight,
-  outerWidth: viewportWidth,
-  outerHeight: viewportHeight,
+  innerWidth: roundedWidth,
+  innerHeight: roundedHeight,
+  outerWidth: roundedWidth,
+  outerHeight: roundedHeight,
   scrollY: scrollTop,
   pageYOffset: scrollTop,
 };

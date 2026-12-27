@@ -109,7 +109,7 @@ Rules:
 - **No OpenGL function that takes a `float` by value.** The unit's library expects floats in other registers than our compiler uses. Use the variants with pointers, such as `glUniform4fv`.
 - The next picture is made only when Qt has shown the last one. Otherwise a slow page would keep the GUI thread to itself, and nothing would ever be shown.
 
-The timer in `TileWindow` ticks every 10 ms. Every second tick does all the work: ask the app for a new picture, poll the log and the crash guard. In between there is only a look for the next picture of a video.
+The timer in `TileWindow` ticks every 10 ms. Every second tick does all the work: ask the app for a new picture and follow the tile. In between there is only a look for the next picture of a video.
 
 ## Threads
 
@@ -124,19 +124,39 @@ Data goes from one thread to another through queues and through atomic values wi
 |---|---|---|---|
 | sound | 2 | 64 KB | feeds the loudspeaker every few milliseconds |
 | GUI | 3 (normal) | the system's | Qt, the HMI, drawing, asking the unit for a way to the network |
-| engine | 4, and 5 while a video plays | 1 MB | the pages and their scripts |
-| player | 4 | 512 KB | decodes videos |
-| network, name lookup | 4 | 256 KB | one request |
+| watchdog | 2 | 64 KB | twice a second a look whether the GUI thread is alive |
+| player | 5 (lowest) | 512 KB | decodes videos |
+| network, name lookup | 5 | 256 KB | one request |
+| housekeeper | 5 | 64 KB | the log, the USB stick, the crash guard's notes |
+| engine | 7 (idle) | 1 MB | the pages and their scripts |
 
-The priorities are in `host.h`; smaller numbers are more important. Only the GUI thread may call Qt, OpenGL and the HMI. The engine is below it, because a heavy page must not slow down the unit's own screens.
+The priorities are in `host.h`; smaller numbers are more important. Only the GUI thread may call Qt, OpenGL and the HMI.
+
+The engine is at the very end, behind everything else in the unit, and there is a story behind that. The screens of the unit are QML, and Qt loads their pictures on a thread that it starts with the priority *lowest*, 5. Our engine used to run at 4. So as long as a heavy page had something to compute, the unit could not load a single picture for its own home screen: whoever pressed the button to get away from the page saw a black screen, until the car was started anew. A guest who talks without a pause does not have to be loud to keep the others from speaking.
 
 **The stack grows page by page, and only in order.** A function that jumps over a page ends the program. For our own C code the compiler takes care of that (`__chkstk` in `crt/compiler_helpers.c`). The engine was not built for Windows, so its thread goes through its stack page by page once at the start.
+
+## The watchdog
+
+When a tile opens, closes or moves, the HMI asks the app and waits for its answer. If the GUI thread of an app hangs, that answer never comes, and the middle of the unit's screen stays black.
+
+So `system/watchdog.c` counts the turns of the event loop. After 2 seconds without one it writes a note into `data\trouble.log`: when, and what the program was asking of the unit at that moment (`WatchedStep`). After 8 seconds it ends the program at once, without good manners. For the unit an app that has gone is no problem, and the person opens it again.
+
+The engine cannot make the GUI thread hang, because nobody waits for it. But it has limits, too, so that a page cannot keep the processor to itself for ever:
+
+- **Scripts** may run for 20 seconds without a pause. After a page has reached that limit once, it gets 5 seconds, and then its scripts are stopped and a dialog says so. A layout counts in the same way.
+- **A finger** on Back, Home or Reload that has waited for 0.4 seconds breaks off whatever the page is doing.
+- **Hidden, the page rests.** After every piece of work it sleeps four times as long as the work took, and it is not painted. If it is hidden and still busy after 40 seconds, the program ends.
 
 ## Memory
 
 The manifest of the package names 20480 KB as the memory of the app (`MemoryKB` in `tools/build/package.py`). Our code does not know what the unit does with this number.
 
-The program has limits of its own, so that a heavy page gets an error and does not use up the unit's memory: 32 MB for the scripts of a page, 4 MB for answers that are kept for later. Everything that allocates must be ready for a 0.
+The program has limits of its own, so that a heavy page gets an error and does not use up the unit's memory: 32 MB for the scripts of a page, 24 MB for decoded pictures, 8 MB for the text of its style sheets, 4 MB for answers that are kept for later. When the whole unit has less than 4 MB left (`system/memory_status.h`), large pieces are refused. Everything that allocates must be ready for a 0. The lines `[web] ms:` in the log say how much the unit has left.
+
+## Drives are slow
+
+Writing to a drive can take a tenth of a second, and much longer when somebody else is writing, too. So no thread that answers the unit may touch a drive. `ihu_log` only puts its line into a ring in memory; the housekeeper takes it to the file from there (`system/log.c`).
 
 ## The loudspeaker
 

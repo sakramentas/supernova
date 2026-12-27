@@ -37,13 +37,12 @@ typedef struct EngineHost {
   void *(*read_file)(const char *name, unsigned *size);
   int (*write_file)(const char *name, const void *data, unsigned size);
 
-  /* Starts a request; EngineApi.fetch_done brings the answer. allow_cached: an answer that came
-   * earlier will do. */
+  /* Starts a request; EngineApi.fetch_done brings the answer. options: REQUEST_..., added up */
   void (*fetch)(int id, const char *method, const char *url, const char *headers, const void *body,
-                unsigned size, int allow_cached);
-  /* Asks for another page; EngineApi.load brings it with the same serial. post_body is the data
-   * of a submitted form, or 0. */
-  void (*navigate)(const char *url, int serial, int allow_cached, const char *post_body);
+                unsigned size, int options);
+  /* Asks for another page; EngineApi.load brings it with the same serial. options: REQUEST_...,
+   * added up. post_body is the data of a submitted form, or 0. */
+  void (*navigate)(const char *url, int serial, int options, const char *post_body);
   /* Asks the head unit for the full-screen place. */
   void (*request_full_screen)(void);
 
@@ -68,6 +67,10 @@ typedef struct EngineHost {
    * set_cookie: stores one first, in the syntax of document.cookie. url 0: deletes all cookies
    * of all sites. */
   char *(*cookies)(const char *url, const char *set_cookie);
+
+  /* Whether a finger has come down in the meantime, while the engine was working, and has been
+   * waiting for at least WAITING_TOUCH_MS. EngineApi.touch brings it later as always. */
+  int (*waiting_touch)(int *x, int *y);
 } EngineHost;
 
 /* What the engine offers to the host. */
@@ -97,6 +100,12 @@ typedef struct EngineApi {
   int (*video_rect)(int rect[4]);
 } EngineApi;
 
+/* EngineHost.fetch and EngineHost.navigate, options */
+enum {
+  REQUEST_ALLOW_CACHED = 1, /* an answer that came earlier will do */
+  REQUEST_DESKTOP_SITE = 2, /* the browser introduces itself as one on a computer */
+};
+
 /* EngineApi.load, kind */
 enum {
   LOAD_PAGE = 0,
@@ -106,6 +115,9 @@ enum {
 
 /* EngineApi.touch, kind */
 enum { TOUCH_UP = 0, TOUCH_DOWN = 1, TOUCH_MOVE = 2, TOUCH_CANCEL = 3 };
+
+/* EngineHost.waiting_touch */
+enum { WAITING_TOUCH_MS = 400 };
 
 /* EngineHost.video_command, beyond the commands of media_api.h */
 enum {

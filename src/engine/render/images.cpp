@@ -3,73 +3,27 @@
 
 #include <algorithm>
 #include <cstdlib>
-#include <cstring>
+#include <utility>
 
-#include "engine/render/svg.h"
+#include "engine/render/image_decoder.h"
 
 static const std::string VIDEO_SCHEME = "video:";
 static const std::string DATA_SCHEME = "data:";
+
+// All pictures together.
+constexpr size_t ROOM = 24 << 20;
+// One of them. A picture as large as the screen takes 2.5 MB.
+constexpr size_t MAX_PICTURE = 6 << 20;
+// Wide enough for the whole screen, so that half of it would not be.
+constexpr int WIDE_ENOUGH = 2 * 748;
 
 static bool starts_with(const std::string &text, const std::string &start) {
   return text.compare(0, start.size(), start) == 0;
 }
 
-static std::string percent_decode(const std::string &text, size_t from) {
-  std::string decoded;
-  for (size_t i = from; i < text.size(); i++) {
-    if (text[i] == '%' && i + 2 < text.size()) {
-      decoded += (char)strtol(text.substr(i + 1, 2).c_str(), nullptr, 16);
-      i += 2;
-    } else {
-      decoded += text[i];
-    }
-  }
-  return decoded;
-}
-
-static int base64_value(char c) {
-  static const char DIGITS[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  const char *found = c ? strchr(DIGITS, c) : nullptr;
-  return found ? (int)(found - DIGITS) : -1;
-}
-
-static std::string base64_decode(const std::string &text, size_t from) {
-  std::string decoded;
-  unsigned bits = 0;
-  int bit_count = 0;
-  for (size_t i = from; i < text.size(); i++) {
-    const int value = base64_value(text[i]);
-    if (value < 0) {
-      continue; // white space, or the "=" at the end
-    }
-    bits = bits << 6 | (unsigned)value;
-    bit_count += 6;
-    if (bit_count >= 8) {
-      bit_count -= 8;
-      decoded += (char)(bits >> bit_count & 0xff);
-    }
-  }
-  return decoded;
-}
-
-plutovg_surface_t *decode_image(const void *data, unsigned size, int *width, int *height) {
-  if (!data || !size) {
-    return nullptr;
-  }
-  int own_width = 0;
-  int own_height = 0;
-  plutovg_surface_t *surface = plutovg_surface_load_from_image_data(data, (int)size);
-  if (surface) {
-    own_width = plutovg_surface_get_width(surface);
-    own_height = plutovg_surface_get_height(surface);
-  } else if (memchr(data, '<', std::min(size, 64u))) {
-    surface = rasterize_svg(std::string((const char *)data, size), &own_width, &own_height);
-  }
-  if (surface && width && height) {
-    *width = own_width;
-    *height = own_height;
-  }
-  return surface;
+static size_t bytes_of(const SurfacePtr &surface) {
+  return (size_t)plutovg_surface_get_stride(surface.get()) *
+         (size_t)plutovg_surface_get_height(surface.get());
 }
 
 Image *ImageStore::find(const std::string &url) {
@@ -78,13 +32,14 @@ Image *ImageStore::find(const std::string &url) {
   }
   const auto known = images_.find(url);
   if (known != images_.end()) {
+    known->second.last_document = document_;
     return &known->second;
   }
-  if (starts_with(url, DATA_SCHEME)) {
-    return decode_data_url(url);
-  }
   Image &image = images_[url];
-  if (starts_with(url, VIDEO_SCHEME)) {
+  image.last_document = document_;
+  if (starts_with(url, DATA_SCHEME)) {
+    keep(image, decode_data_url(url), url.size());
+  } else if (starts_with(url, VIDEO_SCHEME)) {
     image.video_node = atoi(url.c_str() + VIDEO_SCHEME.size());
   } else {
     wanted_.push_back(url);
@@ -92,33 +47,49 @@ Image *ImageStore::find(const std::string &url) {
   return &image;
 }
 
-Image *ImageStore::decode_data_url(const std::string &url) {
-  const size_t comma = url.find(',');
-  if (comma == std::string::npos) {
-    return nullptr;
-  }
-  Image &image = images_[url];
-  if (url.find("svg") < comma) {
-    const bool is_base64 = url.find(";base64") < comma;
-    const std::string code =
-        is_base64 ? base64_decode(url, comma + 1) : percent_decode(url, comma + 1);
-    add(url, code.data(), (unsigned)code.size());
-    return &image;
-  }
-  image.surface.reset(plutovg_surface_load_from_image_base64(url.c_str() + comma + 1,
-                                                             (int)(url.size() - comma - 1)));
-  if (image.surface) {
-    image.width = plutovg_surface_get_width(image.surface.get());
-    image.height = plutovg_surface_get_height(image.surface.get());
-  }
-  return &image;
-}
-
 bool ImageStore::add(const std::string &url, const void *data, unsigned size) {
   Image &image = images_[url];
-  if (image.surface) {
-    return false;
+  image.last_document = document_;
+  bytes_ -= image.bytes;
+  image.width = image.height = 0;
+  image.surface.reset();
+  keep(image, decode_image(data, size), url.size());
+  return image.width > 0;
+}
+
+void ImageStore::keep(Image &image, DecodedImage decoded, size_t address_size) {
+  image.bytes = address_size; // a "data:" address may be long
+  if (decoded.surface) {
+    image.width = decoded.width;
+    image.height = decoded.height;
+    size_t bytes = bytes_of(decoded.surface);
+    make_room(std::min(bytes, MAX_PICTURE));
+    const size_t left = std::min(ROOM - std::min(bytes_, ROOM), MAX_PICTURE);
+    while (decoded.surface &&
+           (bytes > left || plutovg_surface_get_width(decoded.surface.get()) >= WIDE_ENOUGH)) {
+      decoded.surface = halve(decoded.surface.get());
+      bytes = decoded.surface ? bytes_of(decoded.surface) : 0;
+    }
+    image.bytes += bytes;
+    image.surface = std::move(decoded.surface);
   }
-  image.surface.reset(decode_image(data, size, &image.width, &image.height));
-  return image.surface != nullptr;
+  bytes_ += image.bytes;
+}
+
+void ImageStore::make_room(size_t bytes) {
+  while (bytes_ + bytes > ROOM) {
+    auto oldest = images_.end();
+    for (auto image = images_.begin(); image != images_.end(); ++image) {
+      const bool is_free = image->second.last_document != document_ && image->second.bytes > 0;
+      if (is_free &&
+          (oldest == images_.end() || image->second.last_document < oldest->second.last_document)) {
+        oldest = image;
+      }
+    }
+    if (oldest == images_.end()) {
+      return;
+    }
+    bytes_ -= oldest->second.bytes;
+    images_.erase(oldest);
+  }
 }

@@ -60,17 +60,17 @@ const elementMembers = {
     return Math.round(boundsOf(this).height);
   },
   get clientWidth() {
-    return isRoot(this) ? viewportWidth() : Math.round(boundsOf(this).width);
+    return Math.round(isRoot(this) ? viewportWidth() : boundsOf(this).width);
   },
   get clientHeight() {
-    return isRoot(this) ? viewportHeight() : Math.round(boundsOf(this).height);
+    return Math.round(isRoot(this) ? viewportHeight() : boundsOf(this).height);
   },
   get scrollWidth() {
     return this.clientWidth;
   },
   get scrollHeight() {
     const isDocument = isRoot(this) || this === page.document.body;
-    return isDocument ? documentHeight() : Math.round(boundsOf(this).height);
+    return Math.round(isDocument ? documentHeight() : boundsOf(this).height);
   },
   scrollLeft: 0,
   get scrollTop() {

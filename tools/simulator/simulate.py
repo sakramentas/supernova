@@ -19,6 +19,7 @@ UNIT=NAME,...    What the unit lacks:
                    no-rules     the firewall takes no rules
                    deaf         it does not take the request to reach a host
                    late         the way is open only two seconds after the request
+                   silent       the call with this request never returns
                    no-winsock   no network library
                    old-winsock  the network library knows version 1.1 only
 INSTALL=NAME     How the unit's installer behaves when a site app is made:

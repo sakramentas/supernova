@@ -30,7 +30,10 @@ public:
    * world away. To be called while the engine still has the state of this page. */
   void end_page();
 
-  /* There is a page. False until the first one has come. */
+  /* The same without a word to the page: there may not even be the memory for that. */
+  void abandon_page();
+
+  /* There is a page with scripts. False until the first one has come. */
   bool is_running() const { return context_ != nullptr; }
 
   JSContext *context() const { return context_; }
@@ -45,9 +48,20 @@ public:
   /* If the value stands for an exception: logs it and returns true. where: what was running. */
   bool report_exception(JSValueConst value, const char *where);
 
-  /* The time limit for scripts counts from here. To be called whenever the host calls the engine.
-   */
+  /* Scripts may work from here until a time limit. To be called whenever the host calls the
+   * engine. */
   void start_time_limit();
+
+  /* Scripts of this page have reached the time limit more than once. */
+  bool never_ends() const { return times_stopped_ > 1; }
+
+  /* The page has used up the memory for scripts, and nothing in it can be done without. */
+  bool is_out_of_memory() const { return is_out_of_memory_; }
+
+  /* The page's own scripts do not get another turn. */
+  void stop_page_scripts();
+
+  bool page_scripts_are_stopped() const { return page_scripts_are_stopped_; }
 
   /* Milliseconds in scripts since reset_time_spent(). */
   unsigned time_spent_ms() const { return time_spent_ms_; }
@@ -61,8 +75,10 @@ private:
   static void on_unhandled_rejection(JSContext *context, JSValueConst promise, JSValueConst reason,
                                      bool is_handled, void *self);
 
-  bool is_out_of_time() const;
+  void drop_context();
   void run_jobs();
+  void collect_garbage_in_time();
+  bool memory_is_used_up(const char *where);
   JSValue run_page_runtime();
   void log_error(const char *where, JSValueConst error);
 
@@ -75,8 +91,13 @@ private:
   void *bytecode_ = nullptr;
   unsigned bytecode_size_ = 0;
 
-  unsigned time_limit_start_ = 0;
   unsigned time_spent_ms_ = 0;
+
+  /* Of the open page */
+  int times_stopped_ = 0;
+  bool page_scripts_are_stopped_ = false;
+  bool is_out_of_memory_ = false;
+  size_t garbage_limit_ = 0; /* what collect_garbage_in_time() has set last */
 };
 
 /* The engine that a script belongs to. For functions that QuickJS calls. */

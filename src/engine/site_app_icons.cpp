@@ -10,19 +10,15 @@
 #include <plutovg.h>
 
 #include "engine/text.h"
-#include "engine/view.h"
+#include "engine/render/image_decoder.h"
 
 namespace {
-
-struct SurfaceDeleter {
-  void operator()(plutovg_surface_t *surface) const { plutovg_surface_destroy(surface); }
-};
 
 struct CanvasDeleter {
   void operator()(plutovg_canvas_t *canvas) const { plutovg_canvas_destroy(canvas); }
 };
 
-using Surface = std::unique_ptr<plutovg_surface_t, SurfaceDeleter>;
+using Surface = SurfacePtr;
 using Canvas = std::unique_ptr<plutovg_canvas_t, CanvasDeleter>;
 
 /* The menu of the head unit writes the app's name so close to the icon that a tile without a margin
@@ -231,7 +227,7 @@ std::string draw_icon(int size, int tile_size, plutovg_surface_t *image, const c
 
 SiteAppIcons draw_site_app_icons(const SiteAppIconSource &source, bool only_preview) {
   static const int SIZES[] = SITE_APP_ICON_SIZES;
-  const Surface image(decode_image(source.image, source.image_size));
+  const Surface image = decode_image(source.image, source.image_size).surface;
   SiteAppIcons icons;
   icons.image_side = image ? longer_side(image.get()) : 0;
   for (int i = 0; i < SITE_APP_ICONS; i++) {

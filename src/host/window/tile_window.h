@@ -57,7 +57,7 @@ private:
   void request_update();
   void check_settling_unit();
   void show_again_if_blank();
-  void do_occasional_work();
+  bool unit_is_busy() const;
 
   QQuickView *view_;
   Layout last_layout_ = {};
@@ -68,7 +68,6 @@ private:
 
   // The timer. A beat is every second tick.
   bool is_half_beat_ = false;
-  unsigned beats_ = 0;
   int settling_beats_ = 0; // so long the place is asked for again and again
   int blank_beats_ = 0;    // the window is shown, but nothing has been drawn yet
   int waiting_beats_ = 0;  // since a new picture was handed to Qt that is not on the screen yet

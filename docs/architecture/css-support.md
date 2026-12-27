@@ -144,4 +144,4 @@ litehtml answers `@supports` by itself, honestly: no, it does not know `oklch()`
 
 5. Add a case to `tests/runtime/css.test.mjs`, and run a large sheet through it. The program prints the time.
 
-If something is about layout rather than words, it belongs into litehtml. Our changes to it are in `third_party/patches/litehtml.patch`: the triangles of `<summary>`, `var()` within inline SVG, `aspect-ratio` for boxes whose height is `auto`, heights from `top` and `bottom` together and from `min-height` in percent, and the place of `inline-block` boxes in lines that are not aligned to the left.
+If something is about layout rather than words, it belongs into litehtml. Our changes to it are in `third_party/patches/litehtml.patch`: the triangles of `<summary>`, `var()` within inline SVG, `aspect-ratio` for boxes whose height is `auto`, heights from `top` and `bottom` together and from `min-height` in percent, the place of `inline-block` boxes in lines that are not aligned to the left, the places of table rows, and a factor for all fixed lengths, for [the zoom](rendering.md#zoom-two-kinds-of-pixels).

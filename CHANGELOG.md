@@ -2,9 +2,51 @@
 
 All notable changes, newest first. The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org). "Car" and "simulator" say where a version has run.
 
+## [0.7.0] – 2026-12-27
+
+*Simulator only.*
+
+### Added
+
+- **A menu** behind three dots in the toolbar, in the browser and in every site app:
+  - **Zoom** from 50 to 300 %. The page is laid out anew, so no line runs off the side.
+  - **Mobile or desktop view.** The desktop view asks the site for its page for computers and gives it a window of 1024 pixels.
+  - **Find in page**, whatever the capitals and accents.
+  - The way to make the site an app.
+- Zoom and view are kept for each site.
+
+### Changed
+
+- The browser calls itself a mobile one when it asks a site for a page (`Mobile` in the user agent), as long as the desktop view is not chosen.
+- Pages hear of every scrolling when it has come to rest, also after a quick swipe and when a script has scrolled. Pages that load more at their end need this.
+- Pages come up faster and need less memory. On the front page of a big public site, a change takes a quarter of the time that it took before, and its scripts need 22 MB in place of 30.
+- A page that does not come to an end is stopped, and a dialog says so. A finger on Back, Home or Reload does not wait for the page any more.
+
+### Fixed
+
+- **The unit's button left a black screen while a heavy page was open**, and only a restart of the car helped. We found not one cause but a chain, and have taken out every link that we know. The simulator agrees; whether the car does, too, somebody has to see:
+  - Boxes in boxes in boxes were laid out again and again, twice as often with every level. A dashboard with a dozen levels took 28 seconds; now it takes 0.04.
+  - While a page was busy, the unit could not load the pictures of its own screens. Now Supernova comes after everything else in the unit.
+  - A program that hangs ends by itself after 8 seconds and leaves a note for us in `Supernova-trouble.log`.
+  - The app waited for the drive at every line of its log.
+  - Pictures were never thrown away.
+  - Hidden pages went on working at full speed.
+- Pages that need too much memory became white without a word. Now there is a notice, and the browser goes on.
+- **The icon in the app tray could be gone after such a restart.** Every app now looks after its own icon when it is opened and writes it again if it is missing.
+- A finger on a page that hides itself while it loads ended the app.
+- Line breaks after a space were lost in texts with `white-space: pre-line`, which many chats use.
+- Icons from fonts that sites bring along were shown as small boxes with a number in them. Now there is nothing.
+- **Videos and channel lists from the internet opened as a white page**, since 0.6.0. Only the bundled films worked.
+- A channel list with `#EXT-X-SESSION-DATA` in it was taken for one single stream.
+- For a channel at an `http://` address the player now says that the car lets only https out.
+- `<main>`, `<address>`, `<details>` and `<search>` were not blocks of their own. Where a page did not say so itself, their padding and background were wrong.
+- Scripts got no size and a wrong place for links and words in a text, and for rows of a table. Menus that open beside a link stood in the wrong place.
+- After scrolling, scripts got wrong places for elements with `position: fixed`.
+- Hyphens that say only where a word may be broken (`&shy;`) were shown in the middle of words.
+
 ## [0.6.0] – 2026-12-26
 
-*Simulator only.* The first version as an open project, with a new name and look. It was called Sensus Web before; installed copies are updated in place.
+*Car (IHU 3.2), where heavy pages could freeze it, see 0.7.0.* The first version as an open project, with a new name and look. It was called Sensus Web before; installed copies are updated in place.
 
 ### Added
 
@@ -80,4 +122,5 @@ Video:
 
 - First version: HTML, CSS and JavaScript on the head unit.
 
-[0.6.0]: https://github.com/sakramentas/supernova/commits/main
+[0.7.0]: https://github.com/sakramentas/supernova/commits/main
+[0.6.0]: https://github.com/sakramentas/supernova/commits/e8a4737

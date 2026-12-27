@@ -182,7 +182,8 @@ HANDLE CreateFileW(LPCWSTR path, DWORD access_, DWORD share, void *security, DWO
   (void)template_file;
   char local[PATH_SIZE];
   local_path_wide(local, path);
-  FILE *file = fopen(local, creation == CREATE_ALWAYS ? "w+b" : "rb");
+  const char *mode = creation == CREATE_ALWAYS ? "w+b" : creation == OPEN_ALWAYS ? "a+b" : "rb";
+  FILE *file = fopen(local, mode);
   last_error = file ? 0 : ERROR_FILE_NOT_FOUND;
   return file ? file : INVALID_HANDLE_VALUE;
 }
@@ -251,6 +252,10 @@ static BOOL remove_directory(const wchar_t *path) {
 
 DWORD GetLastError(void) {
   return last_error;
+}
+
+void Sleep(DWORD ms) {
+  clock_ms += ms;
 }
 
 DWORD GetTickCount(void) {

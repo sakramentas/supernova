@@ -33,8 +33,9 @@ typedef struct HttpRequest {
   int id;               /* the engine's number for it, or REQUEST_FOR_... */
   int serial;           /* of a page */
   unsigned page_number; /* the page that asks: requests_page_number() */
-  int store_in_cache;   /* the answer may be kept for the next time */
-  int redirects;        /* how many have been followed */
+  int is_for_desktop_site;
+  int store_in_cache; /* the answer may be kept for the next time */
+  int redirects;      /* how many have been followed */
 
   /* Texts are never 0, except body and cookies. `headers` are whole lines. */
   char *url;

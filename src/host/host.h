@@ -18,12 +18,17 @@
 enum { SCREEN_W = 768, SCREEN_H = 1024 };
 
 /* Thread priorities of Windows CE: 0 is the most important, 7 the least. CE always runs the most
- * important thread that has something to do; the others get nothing until it waits. */
+ * important thread that has something to do; the others get nothing until it waits.
+ *
+ * That goes for the unit's own programs too. Qt loads the pictures of the unit's home screen on a
+ * thread with HOST_PRIORITY_LOWEST. A busy thread of ours that is more important than that keeps
+ * the home screen black, even while our app is hidden. So whatever may work for long must not be
+ * above HOST_PRIORITY_LOWEST, and the pages, which may never stop, are at HOST_PRIORITY_IDLE. */
 enum {
   HOST_PRIORITY_ABOVE_NORMAL = 2,
   HOST_PRIORITY_NORMAL = 3,
-  HOST_PRIORITY_BELOW_NORMAL = 4,
   HOST_PRIORITY_LOWEST = 5,
+  HOST_PRIORITY_IDLE = 7,
 };
 
 struct MediaFrame;
@@ -52,18 +57,17 @@ unsigned host_package_id(void);
  * nothing can be done about. */
 void host_abort(void);
 
+/* The same without the log: ends the program whatever else is stuck. */
+void host_end_now(void);
+
 /* Asks the HMI to make the tile full screen. If it agrees, app_resize follows. GUI thread only. */
 void host_request_full_screen(void);
 
 /* Starts a thread. Returns 0 if the system refuses. Without a priority it gets
- * HOST_PRIORITY_BELOW_NORMAL, so that it gives way to the GUI thread, which draws; without a stack
- * size it gets 256 KB. */
+ * HOST_PRIORITY_LOWEST, and without a stack size 256 KB. */
 int host_thread_start(DWORD (*work)(void *), void *arg);
 int host_thread_start_with_stack(DWORD (*work)(void *), void *arg, unsigned stack);
 int host_thread_start_with_priority(DWORD (*work)(void *), void *arg, unsigned stack, int priority);
-
-/* Sets the priority of the thread that calls it. */
-void host_set_thread_priority(int priority);
 
 /* ---- the app, for the platform. GUI thread only ---- */
 
@@ -80,8 +84,10 @@ void app_resize(int x, int y, unsigned w, unsigned h, int full_screen, int banne
 /* kind is one of TOUCH_... in abi/engine_api.h; x and y count from the corner of the tile. */
 void app_touch(int kind, int x, int y);
 
-/* Called about 50 times a second: app_poll always, app_tick only while the tile is visible. */
-void app_poll(void);
+/* Called about 50 times a second: app_poll always, app_tick only while the tile is visible.
+ * unit_is_busy: the unit is changing its screen. Nothing that can wait should ask it for something
+ * now. */
+void app_poll(int unit_is_busy);
 void app_tick(void);
 
 /* The tile has left the screen. */

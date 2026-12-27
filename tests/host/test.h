@@ -25,5 +25,7 @@ void test_response(void);
 void test_stream_response(void);
 void test_cookies(void);
 void test_language(void);
+void test_log(void);
 void test_error_page(void);
+void test_launcher_icons(void);
 void test_site_apps(void);

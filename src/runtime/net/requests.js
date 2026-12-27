@@ -20,7 +20,7 @@ let lastId = 0;
 /** Of our own files, other sites may only use the demonstrations. */
 const isAllowedFile = path => {
   if (/\.\.|\\/.test(path)) return false;
-  return isBuiltInUrl(page.url) || path.startsWith('demos/');
+  return page.isBuiltIn || path.startsWith('demos/');
 };
 
 const readBuiltInFile = url => {

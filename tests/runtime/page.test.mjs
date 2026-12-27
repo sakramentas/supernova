@@ -24,6 +24,57 @@ const logs = (name, html, expected, options) =>
 
 // Two at a time: every test starts a program.
 describe('a page', { concurrency: 2 }, () => {
+  describe('layout and scrolling', () => {
+    logs(
+      'main, address, details and search are blocks',
+      `<!doctype html><style>* { margin: 0 }</style>
+       <main>a</main><address>b</address><details>c</details><search>d</search><script>
+         setTimeout(() => console.log(...[...document.body.children].slice(0, 4)
+           .map(element => element.getBoundingClientRect().width)), 100);
+       </script>`,
+      ['748 748 748 748'],
+    );
+
+    logs(
+      'an element with position: fixed keeps its place, and the page hears of the scrolling once',
+      `<!doctype html><style>* { margin: 0 }</style>
+       <p id=bar style="position: fixed; top: 10px; height: 40px">bar</p>
+       <p id=text style="padding-top: 300px">text</p><p style="height: 5000px">long</p><script>
+         addEventListener('scroll', () => console.log(
+           scrollY, bar.getBoundingClientRect().top, text.getBoundingClientRect().top));
+         setTimeout(() => scrollTo(0, 500), 100);
+       </script>`,
+      ['500 10 -500'],
+      { steps: ['wait:300'] },
+    );
+
+    logs(
+      'words in a text and rows of a table have a place and a size',
+      `<!doctype html><style>* { margin: 0 } td { width: 50px; height: 30px; padding: 0 }</style>
+       <p style="font-size: 20px; padding-left: 40px">
+         <a id=link>word</a> and <span id=long>${'a long text '.repeat(12)}</span></p>
+       <table cellspacing=0 style="position: absolute; top: 200px"><tr><td>a<td>b
+       <tr id=row><td>c<td>d</table><script>
+         setTimeout(() => {
+           const word = link.getBoundingClientRect();
+           const lines = long.getBoundingClientRect();
+           const { x, y, width, height } = row.getBoundingClientRect();
+           console.log(word.x, word.width > 40 && word.width < 60, lines.x,
+             lines.height > 1.5 * word.height, x, y, width, height);
+         }, 100);
+       </script>`,
+      ['40 true 40 true 0 230 100 30'],
+    );
+
+    logs(
+      'a hyphen that only says where to break a word takes no room',
+      `<!doctype html><span id=a>car</span><br><span id=b>c&shy;a&shy;r</span><script>
+         setTimeout(() => console.log(a.offsetWidth === b.offsetWidth, a.offsetWidth > 10), 100);
+       </script>`,
+      ['true true'],
+    );
+  });
+
   describe('forms', () => {
     // React keeps a field like this one: it knows only values that were set through the property
     // of the class, and believes an "input" event only if the value is another one.
@@ -340,6 +391,21 @@ describe('a page', { concurrency: 2 }, () => {
 });
 
 describe('a page of ours', () => {
+  test('shows the icon that it has made, and does not look for it in the internet', async () => {
+    // The same address twice: the save page counts from 1 for every site.
+    const page = `<!doctype html><p id=place></p><script>
+      const show = letter => {
+        supernova.previewIcon('icon:1', null, letter, 0xff7738ed);
+        place.innerHTML = '<img src="icon:1">';
+        return place.firstChild.offsetWidth > 16;
+      };
+      setTimeout(() => console.log(show('A'), show('B')), 100);
+    </script>`;
+    const { pageLog, log } = await browse('app://local/icon.html', [], { 'icon.html': page });
+    assert.deepEqual(pageLog, ['true true'], log);
+    assert.doesNotMatch(log, /fetch icon/);
+  });
+
   test('sets the language, which is stored as a file', async () => {
     const html = `<!doctype html><script>
       console.log(supernova.language());

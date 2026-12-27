@@ -20,9 +20,10 @@
 #include <plutovg.h>
 
 #include "engine/render/band_cache.h"
-#include "engine/render/images.h" // decode_image()
+#include "engine/render/images.h"
 #include "engine/render/page_painter.h"
 #include "engine/render/page_styles.h"
+#include "engine/render/text_finder.h"
 #include "engine/render/video_places.h"
 #include "engine/text.h"
 
@@ -35,15 +36,23 @@ public:
   // The size of the window in which the page is shown.
   void resize(int width, int height);
 
-  // All style sheets of the page as one text, already translated by modern(). They hold for every
-  // set_html() until the next call.
-  void set_css(const char *css, unsigned size);
+  // Pixels of the window for one pixel of CSS. set_html() has to follow; then the text in the
+  // middle of the window is there again.
+  void set_zoom(float zoom);
+
+  float zoom() const { return zoom_; }
+
+  // The style sheets of the page. What changes there counts from the next set_html() on.
+  PageStyles &styles() { return styles_; }
 
   // Replaces the whole document. layout() has to follow. Boxes that scroll within the page keep
   // their places if their nodes are still there.
   void set_html(const char *html, unsigned size);
 
   void layout();
+
+  // The last layout() was broken off by litehtml::layout_must_stop: a part of the page is missing.
+  bool layout_is_incomplete() const { return layout_is_incomplete_; }
 
   // An answer to `wanted_images`: the file, or no data if it did not come. layout() has to follow.
   void set_image(const std::string &url, const void *data, unsigned size);
@@ -67,6 +76,16 @@ public:
 
   // What a finger on this node presses: the link, button... that it belongs to, or null.
   element_ptr pressable_ancestor(int node);
+
+  // ---- find in page ----
+
+  // Marks these words wherever they stand and scrolls to the first place below the line that was at
+  // the window's upper edge when the search began. "" ends it.
+  void find(const std::string &words);
+  // Scrolls to another of the places: 1 is the next one, -1 the one before.
+  void find_next(int steps);
+
+  const TextFinder &finder() const { return finder_; }
 
   // ---- the playing <video> or <audio> ----
 
@@ -119,6 +138,9 @@ public:
   // The engine's own note: for which video and width it has called layout().
   int laid_out_video = 0;
 
+  // How often the page, or something in it, has been scrolled.
+  unsigned times_scrolled = 0;
+
   // How many bands paint() and paint_ahead() have painted so far, for tests.
   unsigned bands_drawn = 0;
 
@@ -126,17 +148,34 @@ private:
   void register_elements(const element_ptr &element);
   element_ptr find_element(int node) const;
   void remember_inner_scrolling();
+  void remember_middle();
+  void return_to_middle();
+  void show_current_match();
+
+  bool layout_is_incomplete_ = false;
 
   // The order matters: documents use the painter up to their end.
   ImageStore images_{wanted_images};
   VideoPlaces videos_;
-  PagePainter painter_{images_, videos_};
+  TextFinder finder_;
+  float search_start_ = 0; // the page's line from which find() looks for the first place
+  PagePainter painter_{images_, videos_, finder_};
   PageStyles styles_{painter_};
   BandCache bands_{painter_};
   litehtml::document::ptr doc_;
 
   std::unordered_map<int, std::weak_ptr<litehtml::element>> elements_; // by the number of the node
   std::unordered_map<int, float> inner_scroll_tops_; // from set_html() to layout(), by node
+
+  float zoom_ = 1;
+  float document_zoom_ = 1; // the zoom with which `doc_` was read
+
+  // From set_zoom() to layout(): this node is in the middle of the window, which divides it at
+  // `share` of its height. 0 is none.
+  struct {
+    int node = 0;
+    float share = 0;
+  } middle_;
 
   // Something stays in its place while the page scrolls.
   bool has_fixed_elements_ = false;

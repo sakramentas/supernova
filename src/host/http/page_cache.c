@@ -31,10 +31,10 @@ static void put_first(CachedAnswer *answer) {
   answers = answer;
 }
 
-CachedAnswer *page_cache_find(const char *url) {
+CachedAnswer *page_cache_find(const char *url, int is_desktop_site) {
   for (CachedAnswer **at = &answers; *at; at = &(*at)->next) {
     CachedAnswer *answer = *at;
-    if (str_eq(answer->url, url)) {
+    if (str_eq(answer->url, url) && answer->is_desktop_site == is_desktop_site) {
       *at = answer->next;
       put_first(answer);
       return answer;
@@ -61,7 +61,7 @@ static void make_room(void) {
 }
 
 void page_cache_store(const CachedAnswer *answer) {
-  CachedAnswer *old = page_cache_find(answer->url);
+  CachedAnswer *old = page_cache_find(answer->url, answer->is_desktop_site);
   if (old) {
     answers = old->next;
     page_cache_release(old);

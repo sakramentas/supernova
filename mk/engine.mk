@@ -8,7 +8,7 @@ PLUTOVG_OBJ := $(patsubst $(PLUTOVG)/source/%.c,$(BUILD)/plutovg/%.o,$(wildcard 
 
 ENGINE_SRC := $(shell find src/engine -name '*.cpp' | LC_ALL=C sort)
 ENGINE_OBJ := $(patsubst src/%.cpp,$(BUILD)/%.o,$(ENGINE_SRC))
-ENGINE_HDR := $(shell find src/engine src/abi -name '*.h')
+ENGINE_HDR := $(shell find src/engine src/abi -name '*.h') src/host/version.h
 LITEHTML_HDR := $(wildcard $(LITEHTML)/include/litehtml/*.h)
 
 LIB_OBJ := $(QUICKJS_OBJ) $(LITEHTML_OBJ) $(PLUTOVG_OBJ)

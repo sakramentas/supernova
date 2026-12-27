@@ -23,9 +23,10 @@ import { stepBack } from './page/history.js';
 import { loadImage } from './page/images.js';
 import { importModule, resolveModule, takeModuleSource } from './page/modules.js';
 import { openFragment } from './page/navigation.js';
-import { renderIfChanged } from './page/render.js';
+import { renderAnew, renderIfChanged } from './page/render.js';
 import { startPage } from './page/start.js';
 import { page } from './page/state.js';
+import { stopPageScripts } from './page/too-heavy.js';
 import { pageConsole } from './platform/console.js';
 import { installIntl } from './platform/intl/install.js';
 import { saveStorageNow } from './platform/storage.js';
@@ -47,6 +48,7 @@ globalThis.__hooks = {
   historyBack: stepBack,
   starPressed: saveThisSite,
   imageWanted: loadImage,
+  stopPageScripts,
   fetchDone: finishRequest,
   resolveModule,
   moduleSource: takeModuleSource,
@@ -54,6 +56,10 @@ globalThis.__hooks = {
   videoStateChanged: receiveReport,
   videoControl: pressControl,
   resized: () => fireAtWindow('resize'),
+  zoomed() {
+    renderAnew();
+    fireAtWindow('resize'); // the window has another size in the page's eyes
+  },
   scrolled() {
     fireAtWindow('scroll');
     fire(page.document, 'scroll', {}, false);

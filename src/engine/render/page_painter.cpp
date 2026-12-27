@@ -65,6 +65,21 @@ void PagePainter::walk_page(int top, int bottom) {
   const int clip_top = std::min(top, first_line);
   const position clip(0, clip_top, width_, bottom - clip_top);
   document_->draw(0, 0, -scroll_top_, &clip);
+  draw_found_words();
+}
+
+// Half transparent, so that the words can be read below, whatever the colours of the page.
+void PagePainter::draw_found_words() {
+  if (!finder_.is_active()) {
+    return;
+  }
+  static const uint32_t FOUND = 0x66ff9c76;
+  static const uint32_t CURRENT = 0x99df459d;
+  for (const TextFinder::Mark &mark : finder_.marks()) {
+    position box = mark.box;
+    box.y -= scroll_top_;
+    draw_rect(box, mark.is_current ? CURRENT : FOUND, nullptr);
+  }
 }
 
 // ---- items ----
@@ -313,8 +328,9 @@ void PagePainter::pop_transform(uint_ptr) {
 
 // ---- what the container is like ----
 
+// Where the window is in the page. litehtml needs its place for elements that stay in the window.
 void PagePainter::get_viewport(position &viewport) const {
-  viewport = position(0, 0, width_, height_);
+  viewport = position(0, scroll_top_, width_, height_);
 }
 
 void PagePainter::get_media_features(media_features &media) const {
@@ -329,7 +345,8 @@ void PagePainter::get_media_features(media_features &media) const {
   media.pointer = media.any_pointer = media_pointer_coarse;
 }
 
+// litehtml does not ask for it as long as it does not know :lang().
 void PagePainter::get_language(std::string &language, std::string &culture) const {
-  language = "pt";
-  culture = "";
+  language.clear();
+  culture.clear();
 }

@@ -6,12 +6,18 @@
 #include <utility>
 #include <vector>
 
+#include "engine/log.h"
+
 namespace {
 
 /* So long after the last key the page is laid out again. */
 constexpr unsigned TYPING_PAUSE_MS = 350;
 
-constexpr unsigned MAX_REST_MS = 3000;
+constexpr unsigned MAX_REST_MS = 10000;
+
+/* A person has pressed a button that leads away from the page. If the page is still there after
+ * this, it was only a touch. */
+constexpr unsigned LEAVING_PAUSE_MS = 5000;
 
 } // namespace
 
@@ -40,6 +46,7 @@ bool DocumentUpdater::update_if_due() {
   if (page_.is_typing || !has_rested) {
     return false;
   }
+  script_.start_time_limit();
   update();
   return true;
 }
@@ -56,6 +63,8 @@ void DocumentUpdater::update() {
   if (page_.has_new_html) {
     lay_out_new_document();
     request_images();
+  } else if (view_.layout_is_incomplete() && !page_.layout_is_hopeless) {
+    lay_out();
   }
   is_updating_ = false;
 }
@@ -68,25 +77,39 @@ void DocumentUpdater::set_html(const char *html, size_t size) {
 void DocumentUpdater::lay_out_new_document() {
   const unsigned started_at = host_.ticks();
   view_.set_html(page_.new_html.data(), (unsigned)page_.new_html.size());
-  const unsigned parsed_at = host_.ticks();
-
-  view_.layout();
-  const float max_scroll_top = view_.document_height() - (float)view_.height;
-  if (page_.scroll_top_to_restore > 0 && max_scroll_top >= page_.scroll_top_to_restore) {
-    view_.scroll_to(page_.scroll_top_to_restore);
-    page_.scroll_top_to_restore = 0;
-  }
   page_.has_new_html = false;
   page_.new_html.clear();
+  last_parse_ms_ = host_.ticks() - started_at;
+  lay_out();
+}
+
+void DocumentUpdater::lay_out() {
+  const unsigned started_at = host_.ticks();
+  view_.layout();
+  const float max_scroll_top = view_.document_height() - (float)view_.height;
+  const float old_scroll_top = page_.scroll_top_to_restore * view_.zoom();
+  if (old_scroll_top > 0 && max_scroll_top >= old_scroll_top) {
+    view_.scroll_to(old_scroll_top);
+    page_.scroll_top_to_restore = 0;
+  }
   presenter_.request_repaint();
 
   const unsigned done_at = host_.ticks();
-  last_parse_ms_ = parsed_at - started_at;
-  last_layout_ms_ = done_at - parsed_at;
+  last_layout_ms_ = done_at - started_at;
   /* As long as the work took: a page that changes all the time may have half of the time, not all
    * of it. */
   page_.last_layout_at = done_at;
-  page_.rest_after_layout_ms = std::min(done_at - started_at, MAX_REST_MS);
+  page_.rest_after_layout_ms = std::min(last_parse_ms_ + last_layout_ms_, MAX_REST_MS);
+
+  if (!view_.layout_is_incomplete()) {
+    return;
+  }
+  if (work_limit_.somebody_leaves()) {
+    page_.rest_after_layout_ms = LEAVING_PAUSE_MS;
+  } else {
+    log_line(host_, "[engine] the layout of this page does not end: only a part of it is shown");
+    page_.layout_is_hopeless = true;
+  }
 }
 
 void DocumentUpdater::request_images() {
@@ -100,7 +123,7 @@ void DocumentUpdater::request_images() {
 void DocumentUpdater::set_image(const char *url, const void *data, size_t size) {
   view_.set_image(url, data, (unsigned)size);
   /* Its size may move everything else. A new document is laid out anyway. */
-  if (!page_.has_new_html) {
+  if (!page_.has_new_html && !view_.layout_is_incomplete()) {
     view_.layout();
     presenter_.request_repaint();
   }

@@ -33,6 +33,7 @@
 #include "engine/render/images.h"
 #include "engine/render/item_hash.h"
 #include "engine/render/layer_stack.h"
+#include "engine/render/text_finder.h"
 #include "engine/render/video_places.h"
 #include "engine/text.h"
 
@@ -45,8 +46,9 @@ public:
   using uint_ptr = litehtml::uint_ptr;
   using web_color = litehtml::web_color;
 
-  // Both have to live as long as the painter.
-  PagePainter(ImageStore &images, VideoPlaces &videos) : images_(images), videos_(videos) {}
+  // All of them have to live as long as the painter.
+  PagePainter(ImageStore &images, VideoPlaces &videos, TextFinder &finder)
+      : images_(images), videos_(videos), finder_(finder) {}
 
   // The size of the window.
   void resize(int width, int height);
@@ -55,6 +57,13 @@ public:
   // `scroll_top` is a whole number.
   void set_page(litehtml::document *document, float scroll_top);
 
+  // The same scroll position for questions about places, between two passes.
+  void set_scroll_top(float scroll_top) { scroll_top_ = scroll_top; }
+
+  // Pixels of the window for one pixel of CSS. Lengths in style sheets have been multiplied by it
+  // already; the sizes that are not from a style sheet are multiplied here.
+  void set_zoom(float zoom) { zoom_ = zoom; }
+
   // ---- BandSource ----
   void measure_bands(int first, int last, std::vector<uint64_t> &hashes) override;
   const uint32_t *draw_bands(int first, int last) override;
@@ -62,7 +71,7 @@ public:
   // ---- litehtml::document_container: what the container is like ----
   pixel_t pt_to_px(float pt) const override { return pt * 96 / 72; }
 
-  pixel_t get_default_font_size() const override { return 16; }
+  pixel_t get_default_font_size() const override { return 16 * zoom_; }
 
   const char *get_default_font_name() const override { return "Inter"; }
 
@@ -71,9 +80,9 @@ public:
   void get_language(std::string &language, std::string &culture) const override;
 
   // Larger than usual: they are for fingers.
-  litehtml::size get_checkbox_size() const override { return {22.f, 22.f}; }
+  litehtml::size get_checkbox_size() const override { return css_size(22, 22); }
 
-  litehtml::size get_radio_size() const override { return {22.f, 22.f}; }
+  litehtml::size get_radio_size() const override { return css_size(22, 22); }
 
   // ---- text and list markers, paint_text.cpp ----
   uint_ptr create_font(const litehtml::font_description &description, const litehtml::document *,
@@ -165,9 +174,14 @@ private:
     plutovg_canvas_t *canvas_;
   };
 
+  litehtml::size css_size(float width, float height) const {
+    return {width * zoom_, height * zoom_};
+  }
+
   ItemHash hash_of(ItemKind kind) const { return ItemHash(kind, scroll_top_); }
 
   void walk_page(int top, int bottom);
+  void draw_found_words();
 
   // Everything that is painted comes by here first, see above. `bounds` may be too large but not
   // too small. True: draw it now.
@@ -211,10 +225,12 @@ private:
 
   ImageStore &images_;
   VideoPlaces &videos_;
+  TextFinder &finder_;
   int width_ = 0;
   int height_ = 0;
   litehtml::document *document_ = nullptr;
   float scroll_top_ = 0;
+  float zoom_ = 1;
 
   // The pass at work: the window's lines pass_top_ to pass_bottom_ - 1.
   int pass_top_ = 0;

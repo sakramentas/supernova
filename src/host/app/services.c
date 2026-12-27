@@ -1,12 +1,21 @@
 /* SPDX-License-Identifier: MIT */
 #include "host/app/services.h"
 #include "host/net/net.h"
+#include "host/system/memory_status.h"
 #include "host/util/calendar.h"
 #include "host/util/coredll.h"
 
 #include <ihu/ihu.h>
 
+/* What the engine asks for in large pieces is for its pages. A page that does not get it fails; a
+ * unit without memory fails as a whole. */
 void *service_alloc(unsigned bytes) {
+  enum { LARGE = 256 << 10 };
+
+  if (bytes >= LARGE && memory_is_scarce()) {
+    ihu_log(L"[web] the unit has no memory left for %u KB", bytes >> 10);
+    return 0;
+  }
   return ihu_alloc(bytes);
 }
 

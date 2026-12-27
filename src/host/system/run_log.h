@@ -6,10 +6,14 @@
  *   data\view.log     this run        Supernova.log on the stick
  *   data\before.log   the run before  Supernova-before.log
  *   data\held.log     only there after the crash guard has held the app back; Supernova-held.log
+ *   data\trouble.log  when the program was stuck, and in what; Supernova-trouble.log. It stays, so
+ *                     that somebody can fetch it days later
  *
- * ihu_log of the OpenIHU SDK writes the lines.
+ * ihu_log writes the lines, see log.c.
  */
 #pragma once
+
+#include <ihu/ihu.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -23,6 +27,10 @@ void run_log_start_held(void);
 
 /* held.log is no longer of interest. */
 void run_log_remove_held(void);
+
+/* Adds a line to trouble.log: when it was, and the two texts one after the other. For things that
+ * must be found out about even if the program ends right after. Waits for the drive. Any thread. */
+void run_log_note_trouble(const wchar_t *what, const wchar_t *detail);
 
 /* Copies all logs to every USB stick. Any thread. */
 void run_log_copy_to_usb(void);

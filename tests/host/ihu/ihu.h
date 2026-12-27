@@ -24,6 +24,7 @@ typedef const wchar_t *LPCWSTR;
 #define FILE_SHARE_READ 1
 #define CREATE_ALWAYS 2
 #define OPEN_EXISTING 3
+#define OPEN_ALWAYS 4
 #define FILE_ATTRIBUTE_NORMAL 0x80
 #define FILE_BEGIN 0
 #define FILE_END 2
@@ -43,6 +44,7 @@ BOOL ihu_file_exists(LPCWSTR path);
 
 int wsprintfW(wchar_t *to, LPCWSTR format, ...);
 DWORD GetTickCount(void);
+void Sleep(DWORD ms);
 DWORD GetLastError(void);
 DWORD GetModuleFileNameW(HANDLE module, wchar_t *path, DWORD capacity);
 HANDLE LoadLibraryW(LPCWSTR name);

@@ -11,7 +11,8 @@
 #include <string>
 #include <vector>
 
-enum class InputKind { Text, Url, Secret, Number, AddressBar };
+// The last two belong to the browser and not to a field of the page.
+enum class InputKind { Text, Url, Secret, Number, AddressBar, FindBar };
 
 class Keyboard {
 public:

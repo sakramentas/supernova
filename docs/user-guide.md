@@ -6,11 +6,24 @@ Use Supernova only while the car is parked.
 
 From top to bottom:
 
-- **The toolbar.** Back, home, the address, the star, reload. While a page loads, the coloured line grows and the last button becomes a cross that stops it. In an open tile there is one more button, for the full screen.
+- **The toolbar.** Back, home, the address, the star, reload, and the three dots of [the menu](#the-menu). While a page loads, the coloured line grows and the reload button becomes a cross that stops it. In an open tile there is one more button, for the full screen.
 - **The page.** Scroll with a finger, tap a link or a button.
 - **The navigation bar**, only on Supernova's own pages: Home, Favorites, Media, Settings.
 
 Tap the address and type a new one, or words to search for. Searches go to DuckDuckGo.
+
+## The menu
+
+![The menu over a page](images/menu.png)
+
+The **three dots** open it, in Supernova and in every site app. Tap the page to close it.
+
+- **Zoom** makes a page larger or smaller, from 50 to 300 %. The text is laid out anew, so nothing runs off the side. A tap on the number goes back to 100 %.
+- **View**: *Mobile* asks a site for the page it has for phones, *Desktop* for the one it has for computers, with more on it and everything smaller. Try *Desktop* when something is missing on a page, and make it larger with the zoom. Not every site has two.
+- **Find in page** looks for words. Capitals and accents make no difference: `sao paulo` finds *São Paulo*. The arrows go from place to place, the cross ends it.
+- **Make this site an app** does the same as the star.
+
+Zoom and view are kept for each site, so you choose them once. Supernova's own pages have one zoom together.
 
 ## Save a site
 
@@ -23,6 +36,7 @@ A site app opens its site directly. Good to know:
 
 - You have to sign in once in the app, even if you are signed in in Supernova.
 - The arrow at the right of its toolbar **hides the bar**, so that the site has the whole screen. The app remembers that. To see the bar again, for example to go back or to reload, **pull the page down at its top**. It stays for a few seconds, or for good if you tap the pin.
+- Its **menu** has the zoom, the view and *Find in page* for this app alone.
 - There is room for eight site apps. Remove or update them on the **Favorites** tab. After an update of Supernova, the apps there show *update available*: **Update** gives them the new version, looks for the site's icon again, and keeps your sign-ins.
 - Each takes about 14 MB, because it carries the whole engine.
 
@@ -72,4 +86,6 @@ It opened, or it did not? Both help the next person: [tell us](https://github.co
 
 - **A site does not open.** The page says whether it is more likely the signal or Supernova, with a line of small print. A photo of that page helps a lot in a [site report](https://github.com/sakramentas/supernova/issues/new?template=site-report.yml).
 - **A page is empty or looks broken.** Report the site, too.
+- **"This page is too much for the car."** Its programs did not come to an end, so Supernova has stopped them. You can still read what is there, or load the page again.
+- **Supernova is frozen, or the screen stays black.** Wait for ten seconds: a program that hangs ends by itself, and you can open it again. Then please put a USB stick into the car, leave Supernova open for ten seconds, and [send us](https://github.com/sakramentas/supernova/issues/new?template=car-report.yml) the file `Supernova-trouble.log` from it.
 - **Supernova does not start any more.** Remove and install it again with Homebrew. This deletes your favorites and logins.

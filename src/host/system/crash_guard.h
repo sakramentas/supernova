@@ -11,7 +11,8 @@
  * starts that did not get that far, the app does nothing during those five minutes: no Qt, no HMI,
  * no drawing. A later start is a person who tries again, and the app starts as always.
  *
- * All functions are for the GUI thread.
+ * crash_guard_holds and crash_guard_wait are for the start of the program, the others for any
+ * thread.
  */
 #pragma once
 
