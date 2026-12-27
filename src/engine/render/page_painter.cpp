@@ -41,6 +41,21 @@ const uint32_t *PagePainter::draw_layer(const std::shared_ptr<render_item> &item
   return layers_.strip_pixels();
 }
 
+ClipRect PagePainter::measure_layer(const std::shared_ptr<render_item> &item, float x, float y,
+                                    int top, int lines) {
+  pass_top_ = top;
+  pass_bottom_ = top + lines;
+  ClipRect area = {width_, top + lines, 0, top};
+  std::vector<uint64_t> no_hashes; // a pass with hashes does not draw
+  band_hashes_ = &no_hashes;
+  painted_area_ = &area;
+  const position clip(0, top, width_, lines);
+  draw_element_layer(item, 0, x, y, &clip, nullptr, nullptr, nullptr, nullptr);
+  painted_area_ = nullptr;
+  band_hashes_ = nullptr;
+  return area;
+}
+
 void PagePainter::measure_bands(int first, int last, std::vector<uint64_t> &hashes) {
   hashes.assign((size_t)(last - first), 1);
   band_hashes_ = &hashes;
@@ -174,6 +189,13 @@ bool PagePainter::begin_item(const position &bounds, const clipping *clip, const
 }
 
 void PagePainter::add_to_bands(const ClipRect &area, const clipping *clip, ItemHash hash) {
+  if (painted_area_) {
+    painted_area_->x0 = std::min(painted_area_->x0, area.x0);
+    painted_area_->y0 = std::min(painted_area_->y0, area.y0);
+    painted_area_->x1 = std::max(painted_area_->x1, area.x1);
+    painted_area_->y1 = std::max(painted_area_->y1, area.y1);
+    return;
+  }
   if (!group_hashes_.empty()) {
     hash.add(group_hashes_.back());
   }

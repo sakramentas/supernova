@@ -135,3 +135,27 @@ test('absolute pixel moves keep the tree and update hit testing, mixed edits reb
   assert.match(log, /\[render\].*moves=1/, log);
   assert.doesNotMatch(log, / [1-9]\d* lines wrong/);
 });
+
+test('an open menu and a wide shadow of a fixed bar are painted whole', async () => {
+  const bar = 'position:sticky;top:0;z-index:5;height:50px;background:#263;color:#fff';
+  const rows = `<script>
+    for (let i = 0; i < 60; i++) document.body.insertAdjacentHTML('beforeend', '<p>Row ' + i);
+  </script>`;
+  const pages = [
+    `<header style="${bar}">Menu
+       <div style="position:absolute;top:50px;left:20px;width:300px;height:180px;background:#fff">
+         open</div></header>${rows}`,
+    `<header style="${bar};box-shadow:0 20px 30px #000">Shadow</header>${rows}`,
+    `<header style="${bar}">High menu
+       <div style="position:absolute;top:50px;left:0;width:300px;height:500px;background:#fff">
+         open</div></header>${rows}`,
+  ];
+  const visits = pages.map(page =>
+    visit(page, { env, steps: ['drag:370,700,370,300', 'wait:300', 'drag:370,700,370,650'] }),
+  );
+  for (const { log } of await Promise.all(visits)) {
+    assert.match(log, / 0 lines wrong/);
+    // One line may differ where two parts of the page meet; a menu that is cut off has many.
+    assert.doesNotMatch(log, / ([2-9]|\d\d+) lines wrong/);
+  }
+});

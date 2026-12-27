@@ -10,6 +10,10 @@
 
 using namespace litehtml;
 
+// The pixels of all layers together. More would cost more memory than a layer is worth.
+static constexpr int MAX_LINES = 320;
+static constexpr int MAX_LAYER_LINES = BandCache::BAND_LINES * BandCache::STRIP_BANDS;
+
 void ViewportLayers::clear() {
   *this = ViewportLayers{};
 }
@@ -37,7 +41,6 @@ void ViewportLayers::layout(int width, int height, float scroll_top) {
   dirty_ = true;
   pass_ = {};
   split_ = can_split_ && !layers_.empty();
-  int total_lines = 0;
   std::stable_sort(layers_.begin(), layers_.end(), [](const Layer &a, const Layer &b) {
     return a.element->css().get_z_index() < b.element->css().get_z_index();
   });
@@ -75,13 +78,8 @@ void ViewportLayers::layout(int width, int height, float scroll_top) {
       split_ = false;
       continue;
     }
-    // Leave space for antialiasing and small decoration either side of the bar.
-    layer.y = (int)floorf(screen_y) - 12;
-    layer.lines = (int)ceilf((float)box.height) + 25;
-    total_lines += layer.lines;
-    if (total_lines > 320 || layer.lines > BandCache::BAND_LINES * BandCache::STRIP_BANDS) {
-      split_ = false;
-    }
+    layer.box_top = (int)floorf(screen_y);
+    layer.box_lines = (int)ceilf((float)box.height) + 1;
     pass_.roots[pass_.count++] = item.get();
   }
   scroll(scroll_top);
@@ -98,17 +96,45 @@ void ViewportLayers::scroll(float top) {
   }
 }
 
+ViewportLayers::Shift ViewportLayers::shift_of(const Layer &layer) {
+  const position place = layer.item->get_placement();
+  const position &pos = layer.item->pos();
+  const float x = (float)place.x - (float)pos.x;
+  // A sticky bar may have been moved on already; its layer is painted where it was at first.
+  const float y = layer.sticky ? layer.origin - (float)pos.y + (float)place.y - (float)pos.y : 0.f;
+  return {x, y};
+}
+
+// How far up and down each layer has to reach. An open menu or a shadow goes beyond its element.
+// False if that is more than the layers may have.
+bool ViewportLayers::measure(PagePainter &painter) {
+  int total_lines = 0;
+  for (Layer &layer : layers_) {
+    const Shift shift = shift_of(layer);
+    const int box_bottom = layer.box_top + layer.box_lines;
+    const ClipRect painted = painter.measure_layer(
+        layer.item, shift.x, shift.y, layer.box_top - MAX_LINES, layer.box_lines + 2 * MAX_LINES);
+    layer.y = std::min(layer.box_top, painted.y0);
+    layer.lines = std::max(box_bottom, painted.y1) - layer.y;
+    total_lines += layer.lines;
+    if (total_lines > MAX_LINES || layer.lines > MAX_LAYER_LINES) {
+      return false;
+    }
+  }
+  return true;
+}
+
 bool ViewportLayers::prepare(PagePainter &painter, bool enabled) {
   const bool previous = independent();
   active_ = enabled;
   if (independent() && (dirty_ || !previous)) {
+    split_ = measure(painter);
+    if (!split_) {
+      return previous;
+    }
     for (Layer &layer : layers_) {
-      auto place = layer.item->get_placement();
-      const float target = layer.sticky ? layer.origin - (float)layer.item->pos().y +
-                                              (float)place.y - (float)layer.item->pos().y
-                                        : 0.f;
-      const auto *pixels = painter.draw_layer(layer.item, place.x - layer.item->pos().x, target,
-                                              layer.y, layer.lines);
+      const Shift shift = shift_of(layer);
+      const auto *pixels = painter.draw_layer(layer.item, shift.x, shift.y, layer.y, layer.lines);
       layer.pixels.assign(pixels, pixels + (size_t)width_ * layer.lines);
     }
     dirty_ = false;
@@ -126,7 +152,8 @@ void ViewportLayers::composite(unsigned short *out, unsigned stride, int from, i
     if (!get_border_box(layer.element, box)) {
       continue;
     }
-    const int start = layer.sticky ? (int)floorf((float)box.y - scroll_top_) - 12 : layer.y;
+    const int box_top = layer.sticky ? (int)floorf((float)box.y - scroll_top_) : layer.box_top;
+    const int start = box_top - (layer.box_top - layer.y);
     const int end = std::min(to, start + layer.lines);
     for (int y = std::max(from, start); y < end; ++y) {
       const uint32_t *src = layer.pixels.data() + (y - start) * width_;

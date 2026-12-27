@@ -33,10 +33,21 @@ private:
     float normal_top = 0;
     float origin = 0;
     float limit = 0;
-    int y = 0;
+    int box_top = 0; // the element itself, in lines of the window
+    int box_lines = 0;
+    int y = 0; // what it paints: with its shadow, an open menu below it...
     int lines = 0;
     std::vector<uint32_t> pixels;
   };
+
+  // The way from the place where the element is now to the one where its layer is painted
+  struct Shift {
+    float x;
+    float y;
+  };
+
+  static Shift shift_of(const Layer &layer);
+  bool measure(PagePainter &painter);
 
   PaintPass pass_;
   std::vector<Layer> layers_;
