@@ -1,0 +1,61 @@
+{
+  "format": 1,
+  "name": "Supernova (engine preview)",
+  "discoverable": false,
+  "apps": [
+    {
+      "id": "0x000000E3",
+      "name": "Supernova",
+      "version": "0.7.2",
+      "versionCode": 10,
+      "summary": "Experimental engine. Improved scrolling, WebP and basic Canvas 2D. Includes 0.7.1 fixes. Tested in simulation only. Use only while parked.",
+      "author": "The Supernova contributors",
+      "url": "packages/0x000000E3-0.7.2.zip",
+      "size": 6193588,
+      "sha256": "a20a4e9afd8e4f5ee56ea91a60de3102adb84ce31a75a44590e999013c79bb1f",
+      "ihu": [
+        "3.0",
+        "3.1",
+        "3.2"
+      ],
+      "versions": [
+        {
+          "version": "0.7.1",
+          "versionCode": 9,
+          "url": "packages/0x000000E3-0.7.1.zip",
+          "size": 6042436,
+          "sha256": "2f2e4219619c2bc81f611a4d6cebbc43db6333b3c10881cfd28af46c1f23a88f",
+          "ihu": [
+            "3.0",
+            "3.1",
+            "3.2"
+          ]
+        },
+        {
+          "version": "0.7.0",
+          "versionCode": 8,
+          "url": "packages/0x000000E3-0.7.0.zip",
+          "size": 6056289,
+          "sha256": "97044ef1f2ae8690543f1e05aacda9578fa11419fbb8f97ebcf2a02dc2bed454",
+          "ihu": [
+            "3.0",
+            "3.1",
+            "3.2"
+          ]
+        },
+        {
+          "version": "0.6.0",
+          "versionCode": 7,
+          "url": "packages/0x000000E3-0.6.0.zip",
+          "size": 6030394,
+          "sha256": "f66bf669bc640a2da8b31613bdc5b4589803bc6cadcaa3ecb948f0b01cbc9ba8",
+          "ihu": [
+            "3.0",
+            "3.1",
+            "3.2"
+          ]
+        }
+      ]
+    }
+  ]
+}
