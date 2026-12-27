@@ -108,6 +108,7 @@ void TileWindow::will_change_state() {
   state_is_changing_ = true;
   description_ = Description::UNKNOWN;
   settling_beats_ = SETTLING_BEATS;
+  watchdog_set_on_screen(true);
   hmi_accept_change();
 }
 
@@ -117,6 +118,7 @@ void TileWindow::did_change_state() {
   state_is_changing_ = false;
   follow_layout();
   hmi_finish_change();
+  watchdog_set_on_screen(visible_);
   settling_beats_ = SETTLING_BEATS;
 }
 

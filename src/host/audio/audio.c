@@ -8,11 +8,13 @@
  *
  * There are no locks. Each value has one writer:
  *   the player's thread   written_samples (except during a restart), is_running, the wishes
+ *                         (but any thread sets the volume)
  *   the sound thread      played_samples, and everything in `thread`
  * All counts of samples start at 0 with audio_open.
  */
 #include "host/audio.h"
 
+#include "host/audio/car_sound.h"
 #include "host/audio/loudspeaker.h"
 #include "host/host.h"
 
@@ -25,9 +27,10 @@ enum {
 
   WORK_PAUSE_MS = 5, /* between two looks at the loudspeaker */
   IDLE_PAUSE_MS = 15,
-  RELEASE_AFTER_MS = 5000, /* so long in pause, and other programs may have the loudspeaker */
+  RELEASE_AFTER_MS = 5000,   /* so long in pause, and other programs may have the loudspeaker */
+  GIVE_BACK_AFTER_MS = 3000, /* so long without a film, and the car gets its sound back */
 
-  RESTART_WAIT_MS = 600,
+  RESTART_WAIT_MS = 1500, /* asking the car for its sound takes up to a second */
   SHUTDOWN_WAIT_MS = 500,
 };
 
@@ -40,7 +43,12 @@ volatile int audio_underruns[2];
 static volatile int rate = CLOCK_RATE;
 static volatile int is_silent = 1; /* only the clock is wanted */
 static volatile int is_running;
+static volatile int is_closed; /* there is no film */
 static volatile int volume = FULL_VOLUME;
+
+/* The car's sound: the thread sets them, the player's side clears them. */
+static volatile int was_taken;
+static volatile int was_returned;
 
 /* audio_open counts up the first, the thread follows with the second when it has started anew. */
 static volatile int restarts_wanted;
@@ -151,6 +159,33 @@ static void run_clock(DWORD elapsed_ms) {
   store_played(played);
 }
 
+/* A film with its volume at 0 leaves the radio alone. */
+static int wants_loudspeaker(void) {
+  return is_running && !is_silent && volume > 0 && !thread.no_loudspeaker && !was_taken;
+}
+
+static int open_loudspeaker(void) {
+  unsigned device = car_sound_request();
+  return loudspeaker_open(rate, device) ||
+         (device != CAR_SOUND_ANY_DEVICE && loudspeaker_open(rate, CAR_SOUND_ANY_DEVICE));
+}
+
+/* The radio has been switched on, for example, or a call has come. */
+static void follow_the_car(DWORD now) {
+  if (car_sound_was_taken()) {
+    loudspeaker_close();
+    was_returned = 0;
+    __atomic_store_n(&was_taken, 1, __ATOMIC_RELEASE);
+    car_sound_give_back();
+  } else if (is_closed && now - thread.last_busy > GIVE_BACK_AFTER_MS) {
+    loudspeaker_close();
+    car_sound_give_back();
+  }
+  if (car_sound_was_returned()) {
+    was_returned = 1;
+  }
+}
+
 static DWORD sound_thread(void *unused) {
   (void)unused;
   thread.last_look = GetTickCount();
@@ -162,8 +197,10 @@ static DWORD sound_thread(void *unused) {
     }
     DWORD now = GetTickCount();
     thread.finished += loudspeaker_collect();
-    if (is_running && !is_silent && !loudspeaker_is_open() && !thread.no_loudspeaker) {
-      thread.no_loudspeaker = !loudspeaker_open(rate);
+    follow_the_car(now);
+    if (!loudspeaker_is_open() && wants_loudspeaker()) {
+      thread.no_loudspeaker = !open_loudspeaker();
+      now = GetTickCount();
     }
     if (loudspeaker_is_open() && !thread.no_loudspeaker) {
       play();
@@ -181,6 +218,7 @@ static DWORD sound_thread(void *unused) {
     Sleep(is_busy ? WORK_PAUSE_MS : IDLE_PAUSE_MS);
   }
   loudspeaker_close();
+  car_sound_give_back();
   thread_exit = HAS_LEFT;
   return 0;
 }
@@ -190,6 +228,7 @@ static DWORD sound_thread(void *unused) {
 void audio_open(int wanted_rate) {
   static int is_started;
   is_running = 0;
+  is_closed = 0;
   is_silent = wanted_rate == 0;
   rate = wanted_rate ? wanted_rate : CLOCK_RATE;
   __atomic_add_fetch(&restarts_wanted, 1, __ATOMIC_RELEASE);
@@ -240,6 +279,23 @@ void audio_set_volume(int wanted) {
     wanted = FULL_VOLUME;
   }
   volume = wanted;
+}
+
+AudioNews audio_news(void) {
+  if (__atomic_load_n(&was_taken, __ATOMIC_ACQUIRE)) {
+    return AUDIO_WAS_TAKEN;
+  }
+  return __atomic_exchange_n(&was_returned, 0, __ATOMIC_ACQ_REL) ? AUDIO_WAS_RETURNED
+                                                                 : AUDIO_NO_NEWS;
+}
+
+void audio_accept_loss(void) {
+  __atomic_store_n(&was_taken, 0, __ATOMIC_RELEASE);
+}
+
+void audio_close(void) {
+  is_running = 0;
+  is_closed = 1;
 }
 
 void audio_shutdown(void) {

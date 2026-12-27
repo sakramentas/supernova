@@ -14,140 +14,31 @@
  *      here, so the patched musl reads the variable __ce_tp instead.
  *   3. The start. engine_entry() does what the kernel and the C library's crt1.o do for a program
  *      before main(). It is the entry address of the ELF file and the only address that the host
- *      needs to know.
+ *      needs to know. When the program has failed, a second call starts it anew.
  *
  * Each of the two programs has a copy of this file and of the C library, with its own memory and
  * its own thread pointer. There is room for one thread in each: whatever could make a second one
  * fails.
  */
 #include "abi/engine_api.h"
+#include "platform/pages.h"
 
 #include <elf.h>
 #include <errno.h>
 #include <setjmp.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <sys/syscall.h>
 #include <sys/uio.h>
 #include <time.h>
 
 /* For the media player this is really a MediaHost, whose first members are the same. Only those are
- * used here. */
-static const EngineHost *host;
+ * used here. volatile: clear_data() overwrites it, and the compiler does not see that. */
+static const EngineHost *volatile host;
 
 /* The address of the thread's data (errno, thread_local variables), for the patched musl. */
 unsigned long __ce_tp;
-
-/* ---- memory
- * --------------------------------------------------------------------------------------
- *
- * musl's malloc asks for memory with mmap, in whole pages, and gives it back with munmap, sometimes
- * only a part of it. The host only knows alloc and release. So we take chunks of at least 1 MB from
- * the host and keep a map of the pages in use in each. A chunk without used pages goes back. */
-
-enum {
-  PAGE_SIZE = 4096,
-  PAGES_PER_CHUNK = 256,
-  MAX_CHUNKS = 64, /* 64 MB, apart from requests that are larger than a chunk */
-};
-
-typedef struct Chunk {
-  char *allocation; /* what the host gave; 0: this entry is free */
-  char *pages;      /* the first whole page in it */
-  int page_count;
-  int used_count;
-  unsigned char *is_used; /* one byte for each page; lies behind the pages */
-} Chunk;
-
-static Chunk chunks[MAX_CHUNKS];
-
-static int pages_for(size_t bytes) {
-  return (int)((bytes + PAGE_SIZE - 1) / PAGE_SIZE);
-}
-
-static void mark_used(Chunk *chunk, int first, int count) {
-  memset(chunk->is_used + first, 1, count);
-  chunk->used_count += count;
-}
-
-/* Returns the first page of so many free ones in a row, or -1. */
-static int find_free_pages(const Chunk *chunk, int count) {
-  if (chunk->page_count - chunk->used_count < count) {
-    return -1;
-  }
-  int free_in_a_row = 0;
-  for (int i = 0; i < chunk->page_count; i++) {
-    free_in_a_row = chunk->is_used[i] ? 0 : free_in_a_row + 1;
-    if (free_in_a_row == count) {
-      return i + 1 - count;
-    }
-  }
-  return -1;
-}
-
-static int chunk_create(Chunk *chunk, int page_count) {
-  /* One page more, because the host's memory need not begin at a page, and a byte for each page. */
-  char *allocation = host->alloc((page_count + 1) * PAGE_SIZE + page_count);
-  if (!allocation) {
-    return 0;
-  }
-  chunk->allocation = allocation;
-  chunk->pages = (char *)(((uintptr_t)allocation + PAGE_SIZE - 1) & -PAGE_SIZE);
-  chunk->page_count = page_count;
-  chunk->used_count = 0;
-  chunk->is_used = (unsigned char *)chunk->pages + page_count * PAGE_SIZE;
-  return 1;
-}
-
-/* Returns zeroed pages, as Linux does, or 0. */
-static void *pages_allocate(size_t bytes) {
-  const int count = pages_for(bytes);
-  for (int i = 0; i < MAX_CHUNKS; i++) {
-    Chunk *chunk = &chunks[i];
-    if (!chunk->allocation) {
-      continue;
-    }
-    const int first = find_free_pages(chunk, count);
-    if (first >= 0) {
-      char *pages = chunk->pages + first * PAGE_SIZE;
-      mark_used(chunk, first, count);
-      memset(pages, 0, count * PAGE_SIZE);
-      return pages;
-    }
-  }
-  for (int i = 0; i < MAX_CHUNKS; i++) {
-    Chunk *chunk = &chunks[i];
-    if (!chunk->allocation) {
-      if (!chunk_create(chunk, count > PAGES_PER_CHUNK ? count : PAGES_PER_CHUNK)) {
-        return 0;
-      }
-      mark_used(chunk, 0, count);
-      return chunk->pages; /* new memory from the host is zero already */
-    }
-  }
-  return 0;
-}
-
-static void pages_free(char *address, size_t bytes) {
-  for (int i = 0; i < MAX_CHUNKS; i++) {
-    Chunk *chunk = &chunks[i];
-    const char *end = chunk->pages + chunk->page_count * PAGE_SIZE;
-    if (!chunk->allocation || address < chunk->pages || address >= end) {
-      continue;
-    }
-    const int first = (int)((address - chunk->pages) / PAGE_SIZE);
-    const int count = pages_for(bytes);
-    for (int page = first; page < first + count && page < chunk->page_count; page++) {
-      chunk->used_count -= chunk->is_used[page];
-      chunk->is_used[page] = 0;
-    }
-    if (!chunk->used_count) {
-      host->release(chunk->allocation);
-      chunk->allocation = 0;
-    }
-    return;
-  }
-}
 
 /* ---- output: whatever is printed goes to the host's log, line by line ---- */
 
@@ -199,6 +90,36 @@ static long long clock_ms(long clock) {
   return ms;
 }
 
+/* ---- the end ---- */
+
+/* When a program without a way out asks for memory in pieces of this size, it can do without: it is
+ * a picture, or the text of a page. Whoever gets no smaller piece cannot go on. */
+enum { OPTIONAL_PIECE = 4 << 20 };
+
+static int memory_was_refused;
+
+static _Noreturn void end_program(void) {
+  host->abort(memory_was_refused ? ABORT_NO_MEMORY : ABORT_ERROR);
+  for (;;) { /* the host does not come back */
+  }
+}
+
+static long map_memory(size_t bytes) {
+  void *pages = pages_allocate(bytes);
+  if (pages) {
+    return (long)pages;
+  }
+  char line[100];
+  snprintf(line, sizeof line, "[sys] no memory for %u KB more: %u MB are taken",
+           (unsigned)(bytes >> 10), pages_taken_mb());
+  host->log(line);
+  memory_was_refused = 1;
+  if (bytes < OPTIONAL_PIECE) {
+    end_program();
+  }
+  return -ENOMEM;
+}
+
 /* ---- the system calls
  * ----------------------------------------------------------------------------
  *
@@ -211,7 +132,7 @@ static long long clock_ms(long clock) {
  *   write, writev                         to the host's log, whatever the file
  *   clock_gettime (32 and 64 bits)        the host's clocks
  *   getrandom                             the host's random numbers
- *   exit, exit_group, kill, tkill         the host ends the program (abort() ends here too)
+ *   exit, exit_group, kill, tkill         the host ends the thread (abort() ends here too)
  *   set_tls                               stores the thread pointer
  *   set_tid_address, gettid, getpid       1
  *   futex, rt_sigprocmask, rt_sigaction,  nothing, but reported as done: with one thread nobody
@@ -249,13 +170,8 @@ long __ce_syscall(long number, long a, long b, long c, long d, long e, long f) {
   (void)f;
   switch (number) {
   /* memory */
-  case SYS_mmap2: { /* address, size, protection, flags, file, offset */
-    if (e != -1) {
-      return -ENODEV;
-    }
-    void *pages = pages_allocate((size_t)b);
-    return pages ? (long)pages : -ENOMEM;
-  }
+  case SYS_mmap2: /* address, size, protection, flags, file, offset */
+    return e == -1 ? map_memory((size_t)b) : -ENODEV;
   case SYS_munmap:
     pages_free((char *)a, (size_t)b);
     return 0;
@@ -298,9 +214,7 @@ long __ce_syscall(long number, long a, long b, long c, long d, long e, long f) {
   case SYS_exit_group:
   case SYS_tkill:
   case SYS_kill:
-    host->abort();
-    for (;;) { /* the C library does not expect to come back */
-    }
+    end_program();
 
   /* the only thread */
   case SYS_ARM_SET_TLS:
@@ -390,14 +304,69 @@ static void start_c_library(void) {
   }
 }
 
-/* The host calls this first, through the entry address of the ELF file. In the media player the
- * arguments and the result are really a MediaHost and a MediaApi; its engine_init() knows. */
-const EngineApi *engine_entry(const EngineHost *engine_host) {
-  static int is_started;
-  host = engine_host;
-  if (!is_started) {
-    is_started = 1;
-    start_c_library();
+/* ---- starting anew
+ * --------------------------------------------------------------------------------
+ *
+ * A program that has failed cannot go on: its data may be in any state. But the host can end the
+ * thread and call engine_entry() again on another one. For that everything that the program may
+ * write to must be as the linker left it. So the first call keeps a copy. */
+
+/* Behind the volatile lies the same reason as with `host`. */
+static char *volatile fresh_data;
+static volatile int was_started;
+
+typedef enum DataWork { KEEP_DATA, BRING_BACK_DATA } DataWork;
+
+/* Copies everything that the program may write to into `copy`, or back from there. Behind it lies
+ * the memory that the linker wants to be zero. `copy` may be 0 to learn only how much it is.
+ *
+ * On the way back this overwrites all variables in this file, so it uses none. */
+static __attribute__((noinline)) size_t work_on_data(DataWork work, char *copy) {
+  const Elf32_Phdr *segment = (const Elf32_Phdr *)((uintptr_t)&__ehdr_start + __ehdr_start.e_phoff);
+  size_t copied = 0;
+  for (int i = 0; i < __ehdr_start.e_phnum; i++, segment++) {
+    if (segment->p_type != PT_LOAD || !(segment->p_flags & PF_W)) {
+      continue;
+    }
+    char *data = (char *)segment->p_vaddr;
+    if (copy && work == KEEP_DATA) {
+      memcpy(copy + copied, data, segment->p_filesz);
+    } else if (copy) {
+      memcpy(data, copy + copied, segment->p_filesz);
+      memset(data + segment->p_filesz, 0, segment->p_memsz - segment->p_filesz);
+    }
+    copied += segment->p_filesz;
   }
+  return copied;
+}
+
+/* Returns 0 if there is no copy. */
+static int bring_back_data(void) {
+  char *copy = fresh_data;
+  if (!copy) {
+    return 0;
+  }
+  pages_free_all();
+  work_on_data(BRING_BACK_DATA, copy);
+  fresh_data = copy;
+  return 1;
+}
+
+/* The host calls this first, through the entry address of the ELF file, and again after a call of
+ * abort(), when the thread that failed has ended. It returns 0 if that is not possible.
+ *
+ * In the media player the arguments and the result are really a MediaHost and a MediaApi; its
+ * engine_init() knows. */
+const EngineApi *engine_entry(const EngineHost *engine_host) {
+  if (was_started && !bring_back_data()) {
+    return 0;
+  }
+  if (!was_started && (fresh_data = engine_host->alloc((unsigned)work_on_data(KEEP_DATA, 0)))) {
+    work_on_data(KEEP_DATA, fresh_data);
+  }
+  was_started = 1;
+  host = engine_host;
+  pages_init((PageSource){.alloc = engine_host->alloc, .release = engine_host->release});
+  start_c_library();
   return engine_init(engine_host);
 }

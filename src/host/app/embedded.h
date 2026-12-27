@@ -9,3 +9,6 @@
  * a MediaHost and returns a MediaApi. 0: tools/build/join.py has not joined the programs. */
 void *embedded_engine_entry(void);
 void *embedded_player_entry(void);
+
+/* The first address behind both, which is also the end of the whole .exe in memory; or 0. */
+unsigned embedded_programs_end(void);

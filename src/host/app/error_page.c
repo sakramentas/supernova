@@ -130,6 +130,10 @@ static void append_details(StringBuilder *text, const HttpRequest *request, cons
 
 /* An address must not bring HTML of its own into the page. */
 static void append_address(StringBuilder *html, const char *url) {
+  if (str_starts_with(url, "app://")) {
+    append(html, "A page of Supernova itself");
+    return;
+  }
   int length = 0;
   for (; url[length] && length < LONGEST_ADDRESS; length++) {
     if (url[length] != '<' && url[length] != '\'') {
@@ -139,6 +143,44 @@ static void append_address(StringBuilder *html, const char *url) {
   if (url[length]) {
     append(html, "...");
   }
+}
+
+/* Both pages look the same. */
+typedef struct PageText {
+  const char *title;
+  const char *url;
+  const char *what_happened;
+  const char *more; /* or 0 */
+  const char *advice;
+  const char *details;
+} PageText;
+
+static unsigned write_page(const PageText *text, char page[ERROR_PAGE_SIZE]) {
+  StringBuilder html = string_builder(page, ERROR_PAGE_SIZE);
+  append(&html, "<title>");
+  append(&html, text->title);
+  append(&html, "</title>"
+                "<body style='margin:0; padding:40px; background:#0A0A0E; color:#FFF4E6;"
+                " font-family:Inter; font-size:24px'>"
+                "<h1>");
+  append(&html, text->title);
+  append(&html, "</h1><p style='color:#A7A2B5; overflow-wrap:anywhere'>");
+  append_address(&html, text->url);
+  append(&html, "</p>"
+                "<div style='margin:32px 0; padding:8px 28px; background:#17151F;"
+                " border-left:6px solid #7738ED; border-radius:12px'>"
+                "<p>");
+  append(&html, text->what_happened);
+  if (text->more) {
+    append(&html, " ");
+    append(&html, text->more);
+  }
+  append(&html, "</p><p style='color:#A7A2B5'>");
+  append(&html, text->advice);
+  append(&html, "</p></div><p style='color:#A7A2B5; font-size:18px'>");
+  append(&html, text->details);
+  append(&html, "</p>");
+  return html.length;
 }
 
 unsigned error_page_write(const HttpRequest *request, const NetTrace *trace,
@@ -151,29 +193,35 @@ unsigned error_page_write(const HttpRequest *request, const NetTrace *trace,
   service_log(details.text);
 
   Explanation explanation = explain(request->failed_step, request->error);
-  StringBuilder html = string_builder(page, ERROR_PAGE_SIZE);
-  append(&html, "<title>No answer</title>"
-                "<body style='margin:0; padding:40px; background:#0A0A0E; color:#FFF4E6;"
-                " font-family:Inter; font-size:24px'>"
-                "<h1>No answer</h1>"
-                "<p style='color:#A7A2B5; overflow-wrap:anywhere'>");
-  append_address(&html, request->url);
-  append(&html, "</p>"
-                "<div style='margin:32px 0; padding:8px 28px; background:#17151F;"
-                " border-left:6px solid #7738ED; border-radius:12px'>"
-                "<p>");
-  append(&html, explanation.what_happened);
-  if (explanation.more) {
-    append(&html, " ");
-    append(&html, explanation.more);
-  }
-  append(&html, "</p><p style='color:#A7A2B5'>");
-  append(&html, explanation.is_about_the_car
+  PageText text = {
+      .title = "No answer",
+      .url = request->url,
+      .what_happened = explanation.what_happened,
+      .more = explanation.more,
+      .advice = explanation.is_about_the_car
                     ? "This is not about the signal, but between the app and the car. A photo of "
                       "this page helps to fix it."
-                    : "Tap the round arrow at the top to try again.");
-  append(&html, "</p></div><p style='color:#A7A2B5; font-size:18px'>");
-  append(&html, details.text + prefix);
-  append(&html, "</p>");
-  return html.length;
+                    : "Tap the round arrow at the top to try again.",
+      .details = details.text + prefix,
+  };
+  return write_page(&text, page);
+}
+
+unsigned error_page_write_failure(EngineFailure failure, const char *url, const char *details,
+                                  char page[ERROR_PAGE_SIZE]) {
+  static const char *const what_happened[] = {
+      [ENGINE_ERROR] = "Supernova made a mistake with this page and had to close it.",
+      [ENGINE_NO_MEMORY] = "It needs more memory than Supernova may take, so it was closed.",
+      [ENGINE_NO_END] = "It kept working while it was not on the screen, so it was closed.",
+  };
+  PageText text = {
+      .title = "This page was closed",
+      .url = url,
+      .what_happened = what_happened[failure],
+      .more = "Everything else goes on as always.",
+      .advice = "Tap the round arrow at the top to try again. If it happens every time, a photo of "
+                "this page helps to fix it.",
+      .details = details,
+  };
+  return write_page(&text, page);
 }

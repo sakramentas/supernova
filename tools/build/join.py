@@ -102,13 +102,13 @@ class Executable:
     def _u32(self, offset: int) -> int:
         return struct.unpack_from("<I", self.data, offset)[0]
 
-    def set_entries(self, entries: list[int]) -> None:
-        """Writes (entry, 1) for each program over the mark."""
+    def fill_table(self, programs: list[Program]) -> None:
+        """Writes an entry address, a 1 and the end of each program, from the mark on."""
         place = self.data.find(TABLE_MARK)
         if place < 0 or self.data.find(TABLE_MARK, place + 1) >= 0:
             raise SystemExit("the host has no place for the entry points, or more than one")
-        for index, entry in enumerate(entries):
-            struct.pack_into("<II", self.data, place + 8 * index, entry, 1)
+        for index, program in enumerate(programs):
+            struct.pack_into("<III", self.data, place + 12 * index, program.entry, 1, program.end)
 
     def add_section(self, name: str, segment: Segment) -> None:
         first = segment.address & -PAGE
@@ -151,14 +151,14 @@ class Executable:
 
 def join(host: Executable, programs: list[Path], out: Path) -> None:
     host.data += bytes(-len(host.data) % PAGE)
-    entries, places = [], []
+    joined, places = [], []
     for index, path in enumerate(programs):
         program = read_elf(path, host.end)
         for i, segment in enumerate(program.segments):
             host.add_section(f".{SECTION_NAMES[index]}{i}", segment)
-        entries.append(program.entry)
+        joined.append(program)
         places.append(f"{program.name} at {program.segments[0].address:#x}")
-    host.set_entries(entries)
+    host.fill_table(joined)
     host.save(out)
     memory = (host.end - host.image_base) / 1e6
     print(f"{out}: {len(host.data) / 1e6:.1f} MB, {memory:.1f} MB in memory; {', '.join(places)}")

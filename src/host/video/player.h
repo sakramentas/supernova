@@ -5,6 +5,9 @@
  * pictures available to the other threads. When a video may be seen is decided in video.h.
  *
  * As everywhere in the host there are no locks: every value is written by one thread only.
+ *
+ * If a video brings the player down, only the player's thread ends. The state says that the video
+ * cannot be played, and the next PLAYER_OPEN starts the player anew.
  */
 #pragma once
 

@@ -4,6 +4,7 @@
  */
 #include "host/system/run_log.h"
 
+#include "host/host.h"
 #include "host/net/net.h"
 #include "host/system/files.h"
 
@@ -16,6 +17,9 @@ static const wchar_t HELD_RUN[] = L"held.log";
 static const wchar_t TROUBLE[] = L"trouble.log";
 
 enum { LARGEST_TROUBLE_LOG = 32 << 10 };
+
+/* The number of the browser itself, see tools/build/package.py */
+enum { BROWSER_ID = 0xE3 };
 
 void run_log_start(void) {
   wchar_t log[PATH_CAPACITY];
@@ -73,11 +77,18 @@ void run_log_note_trouble(const wchar_t *what, const wchar_t *detail) {
   }
 }
 
-static void copy_to_stick(const wchar_t *stick, const wchar_t *log, const wchar_t *name_there) {
+/* The apps of sites are this same program, and each has logs of its own. So that they do not write
+ * over each other on the stick, their number is in the name: Supernova-F0-before.log. */
+static void copy_to_stick(const wchar_t *stick, const wchar_t *log, const wchar_t *kind) {
   wchar_t from[PATH_CAPACITY];
   wchar_t to[PATH_CAPACITY];
+  wchar_t number[12] = L"";
+  unsigned id = host_package_id();
+  if (id && id != BROWSER_ID) {
+    wsprintfW(number, L"-%02X", id);
+  }
   files_data_path(from, log);
-  wsprintfW(to, L"\\%s\\%s", stick, name_there);
+  wsprintfW(to, L"\\%s\\Supernova%s%s.log", stick, number, kind);
   files_copy(from, to);
 }
 
@@ -88,11 +99,11 @@ void run_log_copy_to_usb(void) {
     return;
   }
   do {
-    copy_to_stick(found.cFileName, THIS_RUN, L"Supernova.log");
+    copy_to_stick(found.cFileName, THIS_RUN, L"");
     /* If the run before this one crashed, its last lines say why. */
-    copy_to_stick(found.cFileName, LAST_RUN, L"Supernova-before.log");
-    copy_to_stick(found.cFileName, HELD_RUN, L"Supernova-held.log");
-    copy_to_stick(found.cFileName, TROUBLE, L"Supernova-trouble.log");
+    copy_to_stick(found.cFileName, LAST_RUN, L"-before");
+    copy_to_stick(found.cFileName, HELD_RUN, L"-held");
+    copy_to_stick(found.cFileName, TROUBLE, L"-trouble");
   } while (FindNextFileW(search, &found));
   FindClose(search);
 }

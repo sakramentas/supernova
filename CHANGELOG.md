@@ -2,9 +2,27 @@
 
 All notable changes, newest first. The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org). "Car" and "simulator" say where a version has run.
 
+## [Unreleased]
+
+## [0.7.1] – 2026-12-27
+
+*Simulator only. The mistakes that it repairs were seen in a car.*
+
+### Fixed
+
+- **A heavy page could end the whole app, and the unit's button then left a black screen** until the car had slept. A log from a car has shown the reason: the engine stopped at 64 MB of memory, although the unit had more than 1400 MB free, and the program ended while its tile was open. The unit does not notice that; it goes on asking an app that is gone.
+  - The engine may take 256 MB now.
+  - If a page still brings the engine down, by its size or by a mistake of ours, only the engine starts anew. The app goes on answering the unit, and the page says what has happened. The same goes for the media player.
+  - The app does not end itself any more while it is on the screen, even if the unit takes long to answer.
+- **Videos were not heard; the radio went on.** The car plays one source at a time, and Supernova never asked to be that source. Now it does. When you switch the radio on or a call comes, the video pauses, and after the call it goes on. A muted video leaves the radio alone. Your site apps get this with **Update** on the Favorites tab.
+
+### Changed
+
+- The logs of site apps have names of their own on the USB stick, such as `Supernova-F0.log`. Before, the app that was open last wrote over the others.
+
 ## [0.7.0] – 2026-12-27
 
-*Simulator only.*
+*Ran in one car with IHU 3.2. A heavy page still left a black screen, and videos were not heard: see 0.7.1.*
 
 ### Added
 
@@ -122,5 +140,7 @@ Video:
 
 - First version: HTML, CSS and JavaScript on the head unit.
 
-[0.7.0]: https://github.com/sakramentas/supernova/commits/main
+[unreleased]: https://github.com/sakramentas/supernova/compare/v0.7.1...main
+[0.7.1]: https://github.com/sakramentas/supernova/releases/tag/v0.7.1
+[0.7.0]: https://github.com/sakramentas/supernova/releases/tag/v0.7.0
 [0.6.0]: https://github.com/sakramentas/supernova/commits/e8a4737

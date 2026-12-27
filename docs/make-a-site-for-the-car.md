@@ -96,7 +96,7 @@ A square PNG of 180 × 180 pixels without transparent corners looks best. A name
 const inCar = navigator.userAgent.includes('Supernova');
 ```
 
-The whole text is `Mozilla/5.0 (Windows CE 7; ARM; Mobile) Supernova/0.7.0`. When somebody chooses the desktop view, it is `Mozilla/5.0 (X11; Linux armv7l) Supernova/0.7.0`.
+The whole text is `Mozilla/5.0 (Windows CE 7; ARM; Mobile) Supernova/0.7.1`. When somebody chooses the desktop view, it is `Mozilla/5.0 (X11; Linux armv7l) Supernova/0.7.1`.
 
 Use it to choose a larger layout. Please do not lock other browsers out.
 

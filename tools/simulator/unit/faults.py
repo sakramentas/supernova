@@ -3,12 +3,15 @@
 
 from __future__ import annotations
 
+from . import devices
 from .base import Unit
 
 WSAEACCES = 10013
 WSAVERNOTSUPPORTED = 10092
 FWP_E_ALREADY_EXISTS = 0x80320009
 LATE_S = 2
+SLOW_S = 12
+SMALL_MB = 64
 
 
 def _hide_functions(names: set[str]) -> None:
@@ -43,6 +46,22 @@ def _never_return(self, *_):
         self.pump(0.01)
 
 
+def _answer_slowly() -> None:
+    original = Unit.q_RequestStreamConnection_QVICIFStreamCore
+    state = {"is_first": True}
+
+    def request(self, *arguments):
+        if state.pop("is_first", False):
+            print(f"sim: a call that takes {SLOW_S} seconds")
+            end = self.now() + SLOW_S
+            while self.now() < end:
+                self.pump(0.01)
+            print("sim: it comes back")
+        return original(self, *arguments)
+
+    Unit.q_RequestStreamConnection_QVICIFStreamCore = request
+
+
 def install(faults: set[str]) -> None:
     hidden = set()
     if "no-id" in faults:
@@ -63,3 +82,7 @@ def install(faults: set[str]) -> None:
         Unit.q_RequestStreamConnection_QVICIFStreamCore = _never_return
     if "late" in faults:
         _open_the_way_late()
+    if "slow" in faults:
+        _answer_slowly()
+    if "small" in faults:
+        devices.set_program_memory(SMALL_MB << 20)

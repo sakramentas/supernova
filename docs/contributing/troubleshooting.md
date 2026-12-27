@@ -99,6 +99,24 @@ result is the second number.
 | `name` with another number | The Winsock error of the lookup |
 | `tried 2: 10060` | We tried two addresses, and the last one ended with this Winsock error. 0 means that it worked |
 
+## "This page was closed"
+
+This page comes in the place of another one when the page engine could not go on and was started anew. The app itself
+has not been away. The line in small print has the version, the reason, and what the engine was doing:
+
+```text
+0.7.1 | out of memory | timers, layout and painting
+```
+
+| Reason | Meaning |
+|---|---|
+| out of memory | The page wanted more than the 256 MB that the engine may take, or the unit had little left. The log says which |
+| hidden and busy | The page did not come to an end for 40 seconds while it was not on the screen |
+| fault 0xc0000005 at 0x… | A mistake in the engine. The second number is the place in the program; `llvm-objdump` of the same version tells which function it is |
+| gave up | The engine noticed the mistake itself. The line before it in the log says more |
+
+`Supernova-trouble.log` has the same line with the time.
+
 ## When a site app is not made
 
 The page that saves a site shows an error, a detail and the number of the app. They come from
@@ -117,6 +135,19 @@ The page that saves a site shows an error, a detail and the number of the app. T
 A new app gets another chance after 12, 13 and 14: Supernova puts the files in their place by itself, and the unit
 finds the app when it starts the next time.
 
+## A video without sound
+
+The lines `[sound]` in the log tell how far it came:
+
+| In the log | Meaning |
+|---|---|
+| `our priority is 0 (0: media)` | The unit sees us as a player of music. With any other number it was installed from an older package: remove the app and install it again |
+| `accepted: 1, it is ours: 1` | The car's sound is ours |
+| `it is ours: 0`, twice | The unit has said no to both kinds of sound. Somebody else keeps it, such as a call |
+| `no ?Request…` | This unit lacks a function |
+| `open, device 5, 44100 a second: 0` | The loudspeaker is open. Another number at the end is an error of `waveOutOpen` |
+| `a block does not end` | The loudspeaker does not play what it gets |
+
 ## The log files
 
 Put a USB stick into the car and leave Supernova open for about ten seconds. It copies its logs to the stick and
@@ -127,10 +158,10 @@ keeps them up to date as long as it runs.
 | `Supernova.log` | `data\view.log` | This run |
 | `Supernova-before.log` | `data\before.log` | The run before. If the app crashed, the last lines here say where |
 | `Supernova-held.log` | `data\held.log` | Only there after three starts that failed: the app stayed out of the way so that the unit could start |
-| `Supernova-trouble.log` | `data\trouble.log` | Only there if the app has been stuck: when, and with what. It outlives restarts, so it is the first thing to look at after a black screen |
+| `Supernova-trouble.log` | `data\trouble.log` | Only there if the app has been stuck or the engine had to start anew: when, and why. It outlives restarts, so it is the first thing to look at after a black screen |
 
 The app's folder is `\HDD3\Qt\0x000000E3\`. A site app has a folder and logs of its own, `0x000000F0` to
-`0x000000F7`; the files on the stick have the same names, so open only one of the apps at a time.
+`0x000000F7`. On the stick its files have the number in their names, such as `Supernova-F0.log`.
 
 A line begins with the part of the program that wrote it:
 
@@ -152,6 +183,7 @@ Most of these failures can be made on a PC. The simulator starts the finished pr
 
 ```sh
 UNIT=no-rules …      # the firewall takes no rule. Others: no-winsock, deaf, bad-id, no-id, late, old-winsock
+UNIT=small …         # there is little memory
 INSTALL=refuse …     # the installer says no. Others: silent, back, hang, no-pictures, refuse-full
 ```
 

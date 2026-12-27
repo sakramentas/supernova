@@ -15,7 +15,7 @@ A browser runs programs of strangers. This one does so in a car, on a system tha
 | A page cannot touch the unit's files, other apps or the car | the engine can only call the functions of `src/abi/engine_api.h` |
 | A page cannot read another site's cookies or use another site's login | `src/host`, cookies: a site gets its cookies only from its own pages |
 | Connections are encrypted and checked | TLS 1.2 with BearSSL, against the certificates in the package; only https |
-| A page cannot freeze the app or use up the memory | limits for time and memory of scripts in the engine |
+| A page cannot freeze the app or use up the memory | limits for time and memory in the engine. If a page brings it down all the same, only the engine starts anew |
 | No moving pictures while driving | `src/host` asks the car before each film and while it plays |
 | Installing a site app cannot replace other apps | only the numbers 0xF0 to 0xF7, and only free ones or our own |
 

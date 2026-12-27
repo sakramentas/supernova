@@ -14,7 +14,8 @@ EVENT_SET = 3
 ERROR_DIR_NOT_EMPTY = 145
 WAVE_HEADER_DONE = 1
 HU_INFO_DRIVING = 3
-UNIT_FREE_MB = 180
+UNIT_TOTAL_MB = 512
+ERROR_NOT_ENOUGH_MEMORY = 8
 
 
 class Event:
@@ -81,10 +82,40 @@ def remove_directory(self, name, *_):
     return 1
 
 
+# What the program may take in all; None: what the simulator has.
+_program_memory: int | None = None
+
+
+def set_program_memory(size: int) -> None:
+    global _program_memory
+    _program_memory = size
+
+
+def _free_memory(self) -> int:
+    if _program_memory is None:
+        return core.HEAP_END - self.brk
+    in_use = sum(self.blocks.values())
+    return max(0, _program_memory - in_use)
+
+
+_original_local_alloc = Unit.LocalAlloc
+
+
+def local_alloc(self, flags, size, *_):
+    is_large = size >= 1 << 16
+    was_used_before = self.free.get(max(8, (size + 7) & ~7))
+    if is_large and not was_used_before and size > _free_memory(self):
+        print(f"sim: no memory for {size} bytes")
+        self.last_error = ERROR_NOT_ENOUGH_MEMORY
+        return 0
+    return _original_local_alloc(self, flags, size)
+
+
 def global_memory_status(self, status, *_):
     # size, percent in use, then each time total and free: of the unit, the page file, the program
-    megabytes = (512, UNIT_FREE_MB, 0, 0, 1024, 700)
-    self.wr(status + 4, core.struct.pack("<7I", 60, *(size << 20 for size in megabytes)))
+    free = _free_memory(self)
+    sizes = (UNIT_TOTAL_MB << 20, free, 0, 0, 1 << 30, free)
+    self.wr(status + 4, core.struct.pack("<7I", 60, *sizes))
 
 
 _original_add_callback = Unit.q_AddEventCallback_QVICIFHUInfo
@@ -113,5 +144,6 @@ def install() -> None:
     Unit.waveOutWrite = wave_out_write
     Unit.waveOutReset = wave_out_reset
     Unit.RemoveDirectoryW = remove_directory
+    Unit.LocalAlloc = local_alloc
     Unit.GlobalMemoryStatus = global_memory_status
     Unit.q_AddEventCallback_QVICIFHUInfo = add_driving_callback

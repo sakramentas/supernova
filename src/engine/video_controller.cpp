@@ -22,7 +22,7 @@ constexpr int CHECK_PAUSED = 200;
 /* Something has happened that a page wants to know at once. */
 bool is_news(const MediaState &before, const MediaState &now) {
   return now.ready != before.ready || now.waiting != before.waiting || now.ended != before.ended ||
-         now.error != before.error || now.seeks != before.seeks ||
+         now.error != before.error || now.seeks != before.seeks || now.held != before.held ||
          now.duration != before.duration || now.width != before.width;
 }
 
@@ -178,7 +178,7 @@ void VideoController::report_state(const MediaState &state) {
   uint32_t count = 0;
   for (int value : {state.ready, state.playing, state.waiting, state.ended, state.error,
                     state.width, state.height, state.duration, state.time, state.buffered,
-                    state.has_audio, state.has_video, state.seeks}) {
+                    state.has_audio, state.has_video, state.seeks, state.held}) {
     JS_SetPropertyUint32(context, values, count++, JS_NewInt32(context, value));
   }
   script_.call("videoStateChanged", {values});

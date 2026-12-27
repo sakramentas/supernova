@@ -17,6 +17,8 @@
  *
  * docs/contributing/troubleshooting.md explains every number to people who report a problem. Keep
  * the two together when something changes here.
+ *
+ * A second page of the same kind is shown when the engine has failed with a page.
  */
 #pragma once
 
@@ -25,6 +27,18 @@
 
 enum { ERROR_PAGE_SIZE = 4096 };
 
+/* Why the engine did not get to the end of a page. */
+typedef enum EngineFailure {
+  ENGINE_ERROR,     /* a fault in the engine itself */
+  ENGINE_NO_MEMORY, /* the page wanted more than there is */
+  ENGINE_NO_END,    /* the page kept working although nobody saw it */
+} EngineFailure;
+
 /* Writes the page for a request without an answer. Returns its length. */
 unsigned error_page_write(const HttpRequest *request, const NetTrace *trace,
                           char page[ERROR_PAGE_SIZE]);
+
+/* Writes the page that comes in the place of `url` after the engine has failed with it. details is
+ * the line in small print. Returns the length. */
+unsigned error_page_write_failure(EngineFailure failure, const char *url, const char *details,
+                                  char page[ERROR_PAGE_SIZE]);

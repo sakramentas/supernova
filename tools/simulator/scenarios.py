@@ -85,6 +85,7 @@ class Scenario:
     states: tuple[tuple[float, int], ...] = ()
     ends_with: int = 0  # the program's exit code
     log_has: tuple[str, ...] = ()  # in what the simulator and the program say
+    log_has_not: tuple[str, ...] = ()
     files: tuple[str, ...] = ()  # on the drives
     no_files: tuple[str, ...] = ()
     texts: dict[str, str] = field(default_factory=dict)  # a file on the drives, what is in it
@@ -138,12 +139,34 @@ def busy_page(unit: Unit) -> None:
     unit.write_storage({"quick-access": [tile]})
 
 
+# Scripts have little to do here, but every word needs a place on the page.
+LARGE_PAGE = (
+    "<!DOCTYPE html><title>Large</title><h1>Too many words</h1><p>" + "many words " * 15000 + "</p>"
+)
+
+
+def large_page(unit: Unit) -> None:
+    """The first tile of the start page leads to a page that is too large for the unit."""
+    (unit.app(BROWSER) / "app/web/demos/large.html").write_text(LARGE_PAGE)
+    tile = {"url": "app://local/demos/large.html", "title": "Large", "icon": "globe"}
+    unit.write_storage({"quick-access": [tile]})
+
+
+def muted_film(unit: Unit) -> None:
+    (unit.app(0xE4) / "app/web/demos/muted.html").write_text(
+        "<!DOCTYPE html><title>Muted</title><h1>A film without sound</h1>"
+        "<video src=sample.mp4 muted controls loop width=640></video>"
+    )
+
+
 FIRST_TILE = (110, 690)
 SAVE_BUTTON = (384, 492)
 FAVORITES_TAB = (295, 872)
 MENU_OF_FIRST_APP = (706, 232)
 FIRST_ACTION = (204, 315)
 HOME_BUTTON = (125, 87)
+RELOAD_BUTTON = (659, 87)
+MUTED_FILM = (338, 362)
 HIDE_BUTTON = (717, 87)
 MENU_BUTTON = (651, 87)  # in a site app
 ZOOM_IN = (680, 728)
@@ -192,7 +215,39 @@ SCENARIOS = {
         site="app://local/demos/sample.mp4",
         seconds=13,
         environment={"DRIVE_AT": "9:1"},
-        log_has=(r"video h264 640 x 360", r"audio aac", r"sound begins", r"the car drives"),
+        log_has=(
+            r"video h264 640 x 360",
+            r"audio aac",
+            r"the app is heard",
+            r"sound begins",
+            r"the car drives",
+        ),
+    ),
+    "radio": Scenario(
+        "a call takes the car's sound: the film pauses, and goes on after it",
+        site="app://local/demos/sample.mp4",
+        seconds=17,
+        environment={"CAR_SOUND_AT": "8:0,12:1"},
+        log_has=(
+            r"(?s)takes its sound away.*sound is closed.*gives its sound back.*the app is heard",
+            r"(?s)somebody else gets the car's sound.*the car's sound is back.* playing 1",
+        ),
+    ),
+    "sound-refused": Scenario(
+        "the unit does not give its sound: the film runs all the same",
+        site="app://local/demos/sample.mp4",
+        seconds=13,
+        environment={"CAR_SOUND": "refuse"},
+        log_has=(r"it is ours: 0", r"NOT heard", r"\[video\] [1-9][0-9.]* of 20 s.* playing 1"),
+    ),
+    "silent-film": Scenario(
+        "a page with a muted film: the radio is left alone",
+        site="app://local/demos/muted.html",
+        seconds=15,
+        taps=[(6, *MUTED_FILM)],
+        prepare=muted_film,
+        log_has=(r"\[video\] [1-9][0-9.]* of 20 s.* playing 1",),
+        log_has_not=(r"asks for the",),
     ),
     "install": Scenario(
         "makes an app of a site; the unit's installer does its work",
@@ -239,13 +294,53 @@ SCENARIOS = {
             r"(?s)(a new world.*){3}",  # the start page, the busy one, the start page
         ),
     ),
-    "silent-unit": Scenario(
-        "the unit never answers a request: the program notes it and ends; the screen is not black",
+    "large-page": Scenario(
+        "a page needs more memory than there is: only the page is lost, and the button works",
+        seconds=50,
+        prepare=large_page,
+        environment={"UNIT": "small"},
+        taps=[(7, *FIRST_TILE), (44, *HOME_BUTTON)],
+        states=((32, 2), (36, 4)),
+        log_has=(
+            r"\[sys\] no memory for",
+            r"start anew: .*out of memory",
+            r"(?s)start anew.*the engine is up.*\[host\] hidden.*\[host\] shown",
+            r"(?s)start anew.*(a new world.*){2}",  # the explanation, the start page
+        ),
+    ),
+    "engine-fault": Scenario(
+        "mistakes in the engine, the second one while it is hidden: it starts anew each time",
+        seconds=34,
+        environment={"ENGINE_FAULT_AT": "8,20"},
+        states=((14, 2), (26, 4)),
+        taps=[(12, *HOME_BUTTON), (31, *HOME_BUTTON)],
+        log_has=(
+            r"start anew: .*fault 0xc0000005",
+            r"(?s)(the engine is up.*){3}",
+            r"(?s)\[host\] hidden.*start anew.*\[host\] shown",
+        ),
+    ),
+    "player-fault": Scenario(
+        "a mistake in the media player: the page says so, and after a reload the film plays",
+        site="app://local/demos/sample.mp4",
+        seconds=24,
+        environment={"PLAYER_FAULT_AT": "8"},
+        taps=[(14, *RELOAD_BUTTON)],
+        log_has=(
+            r"the player has ended: fault 0xc0000005",
+            r"(?s)(the player is up.*video h264 640 x 360.*){2}",
+        ),
+    ),
+    "slow-unit": Scenario(
+        "the unit takes 12 seconds for an answer: the program waits, notes it and goes on",
         site=SITE,
         seconds=40,
-        environment={"UNIT": "silent"},
-        ends_with=3,
-        log_has=(r"silent for 2 s: asking for the way to a server",),
+        environment={"UNIT": "slow"},
+        log_has=(
+            r"silent for 2 s: asking for the way to a server",
+            r"the GUI thread is back after",
+            r"\[net\] status 200",
+        ),
     ),
     "no-network-rules": Scenario(
         "a unit whose firewall takes no rules: the program tells it instead of ending",
@@ -307,6 +402,7 @@ def problems(scenario: Scenario, unit: Unit, code: int) -> list[str]:
     found += [
         f"not in the log: {text}" for text in scenario.log_has if not re.search(text, unit.log)
     ]
+    found += [f"in the log: {text}" for text in scenario.log_has_not if re.search(text, unit.log)]
     found += [f"missing: {file}" for file in scenario.files if not (unit.drives / file).exists()]
     found += [f"left behind: {file}" for file in scenario.no_files if (unit.drives / file).exists()]
     for file, text in scenario.texts.items():

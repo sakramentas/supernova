@@ -6,8 +6,7 @@
 #include "host/host.h"
 
 #include "host/system/library.h"
-#include "host/system/log.h"
-#include "host/system/run_log.h"
+#include "host/util/coredll.h"
 
 /* On Windows CE this is a constant, not a function of the system. */
 #define CURRENT_PROCESS ((HANDLE)66)
@@ -46,10 +45,15 @@ int host_thread_start_with_priority(DWORD (*work)(void *), void *arg, unsigned s
   return 1;
 }
 
-void host_abort(void) {
-  log_wait_until_written();
-  run_log_copy_to_usb();
-  host_end_now();
+void host_thread_end(void) {
+  void (*exit_thread)(DWORD) = 0;
+  *(void **)&exit_thread = coredll_function(L"ExitThread");
+  if (exit_thread) {
+    exit_thread(0);
+  }
+  for (;;) {
+    Sleep(INFINITE);
+  }
 }
 
 void host_end_now(void) {

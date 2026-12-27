@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: MIT */
 #include "host/app/page_loader.h"
-#include "host/app/error_page.h"
 #include "host/app/files.h"
 #include "host/http/cookies.h"
 #include "host/http/page_cache.h"
@@ -29,10 +28,51 @@ enum { MAX_CACHED_ANSWERS = 64 };
 
 static struct {
   int id;
-  CachedAnswer *answer; /* held */
+  CachedAnswer *answer; /* held; 0 once it has been delivered */
 } cached_answers[MAX_CACHED_ANSWERS];
 
 static int cached_answer_count;
+
+/* The body of an answer in the form that the engine wants. */
+typedef struct Body {
+  const char *bytes; /* never 0 */
+  unsigned size;
+  char *unpacked; /* 0, or the memory behind `bytes` if it is not a part of the response */
+} Body;
+
+/* What the engine is reading right now. It is noted here because the engine may fail with it, and
+ * then nobody comes back to release it. */
+static struct {
+  HttpRequest *request;
+  Body body;
+  CachedAnswer *answer; /* held */
+} in_hand;
+
+/* The page that explains why the engine had to start anew, or "". */
+static char failure_page[ERROR_PAGE_SIZE];
+
+/* What was asked for with a lower number was for an engine that has failed since. */
+static unsigned first_page_number;
+
+/* ---- What is given back ---- */
+
+static void release_cached_answers(void) {
+  for (int i = 0; i < cached_answer_count; i++) {
+    if (cached_answers[i].answer) {
+      page_cache_release(cached_answers[i].answer);
+    }
+  }
+  cached_answer_count = 0;
+}
+
+static void release_in_hand(void) {
+  ihu_free(in_hand.body.unpacked);
+  http_request_free(in_hand.request);
+  if (in_hand.answer) {
+    page_cache_release(in_hand.answer);
+  }
+  memset(&in_hand, 0, sizeof in_hand);
+}
 
 /* ---- Making requests ---- */
 
@@ -136,9 +176,7 @@ static void begin_page(const char *url) {
   ihu_free(page_url);
   page_url = copy;
   requests_begin_page();
-  while (cached_answer_count) {
-    page_cache_release(cached_answers[--cached_answer_count].answer);
-  }
+  release_cached_answers();
 }
 
 /* Opens a page that came with the app: "app://local/home.html#media" is the file web/home.html. The
@@ -167,26 +205,39 @@ static void open_local_page(const EngineApi *engine, const char *url, int serial
   append(&url_text, name);
   append(&url_text, parameters);
 
+  begin_page(full_url);
+  ihu_free(full_url);
+
   unsigned size = 0;
   char *html = files_read_page(name, &size);
-  begin_page(full_url);
+  in_hand.body.unpacked = html;
   if (html) {
-    engine->load(serial, full_url, html, size, LOAD_PAGE);
+    engine->load(serial, page_url, html, size, LOAD_PAGE);
   } else {
-    engine->load(serial, full_url, not_found, sizeof not_found - 1, LOAD_PAGE);
+    engine->load(serial, page_url, not_found, sizeof not_found - 1, LOAD_PAGE);
   }
-  ihu_free(html);
-  ihu_free(full_url);
+  release_in_hand();
+}
+
+static void open_failure_page(const EngineApi *engine, int serial) {
+  requests_begin_page();
+  engine->load(serial, page_url, failure_page, (unsigned)str_len(failure_page), LOAD_ERROR_PAGE);
+  *failure_page = 0;
 }
 
 static void open_page(const EngineApi *engine, const char *url, int serial, int options,
                       const char *post_body) {
+  if (*failure_page && page_url) {
+    open_failure_page(engine, serial);
+    return;
+  }
   CachedAnswer *answer = find_in_cache(url, options);
   if (answer) {
     page_cache_hold(answer);
+    in_hand.answer = answer;
     begin_page(answer->url);
     engine->load(serial, answer->url, answer->body, answer->body_size, LOAD_PAGE);
-    page_cache_release(answer);
+    release_in_hand();
     return;
   }
   if (str_starts_with(url, "app://")) {
@@ -294,13 +345,6 @@ static int follow_redirect(HttpRequest *request) {
   return 1;
 }
 
-/* The body of an answer in the form that the engine wants. */
-typedef struct Body {
-  const char *bytes; /* never 0 */
-  unsigned size;
-  char *unpacked; /* 0, or the memory behind `bytes` if it is not a part of the response */
-} Body;
-
 static Body read_body(const EngineApi *engine, HttpRequest *request) {
   Body body = {.bytes = ""};
   if (!request->head_size) {
@@ -396,18 +440,19 @@ static void deliver_answer(const EngineApi *engine, HttpRequest *request) {
       return;
     }
   }
-  Body body = read_body(engine, request);
+  in_hand.request = request;
+  in_hand.body = read_body(engine, request);
+  Body *body = &in_hand.body;
   if (request->id == REQUEST_FOR_PAGE) {
-    deliver_page(engine, request, &body);
+    deliver_page(engine, request, body);
   } else {
     const char *head = request->status ? request->response : "";
-    engine->fetch_done(request->id, request->status, head, body.bytes, body.size);
+    engine->fetch_done(request->id, request->status, head, body->bytes, body->size);
   }
-  if (may_be_cached(request, &body)) {
-    store_in_cache(request, &body);
+  if (may_be_cached(request, body)) {
+    store_in_cache(request, body);
   }
-  ihu_free(body.unpacked);
-  http_request_free(request);
+  release_in_hand();
 }
 
 /* ---- The engine's thread ---- */
@@ -420,6 +465,7 @@ static void deliver_cached_answers(const EngineApi *engine) {
     CachedAnswer *answer = cached_answers[i].answer;
     engine->fetch_done(cached_answers[i].id, answer->status, answer->head, answer->body,
                        answer->body_size);
+    cached_answers[i].answer = 0;
     page_cache_release(answer);
   }
   cached_answer_count -= count;
@@ -444,11 +490,29 @@ void page_loader_work(const EngineApi *engine) {
   deliver_cached_answers(engine);
   HttpRequest *request;
   while ((request = requests_take_answered())) {
-    deliver_answer(engine, request);
+    if (request->page_number < first_page_number) {
+      http_request_free(request);
+    } else {
+      deliver_answer(engine, request);
+    }
   }
   carry_out_navigation(engine);
 }
 
 int page_loader_has_work(void) {
   return cached_answer_count || navigation.url;
+}
+
+void page_loader_engine_failed(EngineFailure failure, const char *details) {
+  release_in_hand();
+  release_cached_answers();
+  ihu_free(navigation.url);
+  ihu_free(navigation.post_body);
+  navigation.url = 0;
+  navigation.post_body = 0;
+  requests_begin_page();
+  first_page_number = requests_page_number();
+  if (page_url) {
+    error_page_write_failure(failure, page_url, details, failure_page);
+  }
 }

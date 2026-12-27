@@ -53,6 +53,8 @@ On the **Media** tab:
 
 The picture shows only while the car is parked. When you drive off, the sound goes on.
 
+A video takes the car's sound from the radio when it starts. If you switch the radio on, or a call comes, the video pauses. After the call it goes on by itself.
+
 The car lets connections out only over **https on port 443**. Many IPTV lists use other ports; their channels do not open in the car.
 
 ## Settings
@@ -87,5 +89,5 @@ It opened, or it did not? Both help the next person: [tell us](https://github.co
 - **A site does not open.** The page says whether it is more likely the signal or Supernova, with a line of small print. A photo of that page helps a lot in a [site report](https://github.com/sakramentas/supernova/issues/new?template=site-report.yml).
 - **A page is empty or looks broken.** Report the site, too.
 - **"This page is too much for the car."** Its programs did not come to an end, so Supernova has stopped them. You can still read what is there, or load the page again.
-- **Supernova is frozen, or the screen stays black.** Wait for ten seconds: a program that hangs ends by itself, and you can open it again. Then please put a USB stick into the car, leave Supernova open for ten seconds, and [send us](https://github.com/sakramentas/supernova/issues/new?template=car-report.yml) the file `Supernova-trouble.log` from it.
+- **Supernova is frozen, or the screen stays black.** Wait for half a minute; most of the time it comes back. If it does not, lock the car and let it rest for about half an hour, so that the unit starts anew. Then please put a USB stick into the car, leave Supernova open for ten seconds, and [send us](https://github.com/sakramentas/supernova/issues/new?template=car-report.yml) the file `Supernova-trouble.log` from it.
 - **Supernova does not start any more.** Remove and install it again with Homebrew. This deletes your favorites and logins.
