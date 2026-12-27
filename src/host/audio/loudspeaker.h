@@ -10,8 +10,9 @@
 /* All blocks together hold a quarter of a second. */
 enum { LOUDSPEAKER_BLOCKS = 8, LOUDSPEAKER_BLOCK_SAMPLES = 1536 };
 
-/* Opens the device for 16-bit stereo sound. Returns 0 if there is none that can do that. */
-int loudspeaker_open(int rate);
+/* Opens a device of Windows CE for 16-bit stereo sound: the one with this number, or any that can
+ * do it for CAR_SOUND_ANY_DEVICE (car_sound.h). Returns 0 if that is not possible. */
+int loudspeaker_open(int rate, unsigned device_number);
 int loudspeaker_is_open(void);
 
 /* The rate it was opened with */

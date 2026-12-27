@@ -29,3 +29,4 @@ void test_log(void);
 void test_error_page(void);
 void test_launcher_icons(void);
 void test_site_apps(void);
+void test_pages(void);

@@ -26,7 +26,7 @@ void Navigation::open(const string &url, const char *post_body) {
 }
 
 void Navigation::open_home() {
-  if (page_.url != home_) {
+  if (page_.url != home_ || page_.is_error_page) {
     open(home_);
   }
 }

@@ -46,7 +46,7 @@ You know HTML? Then you can make an app for a Volvo tonight. [Make a site for th
 - **Play video and sound.** mp4, webm, mp3, HLS streams (`m3u8`) and IPTV channel lists (`m3u`). The picture shows only while the car is parked; the sound goes on.
 - **Type quickly.** An on-screen keyboard that answers at once, because it is not part of the page.
 
-What it cannot do: play Netflix and other protected films (DRM), play YouTube (not yet), show captchas or other pages inside pages, use `canvas` or WebGL. The [user guide](docs/user-guide.md#what-does-not-work) has the whole list.
+What it cannot do: play Netflix and other protected films (DRM), play YouTube (not yet), show captchas or other pages inside pages, use WebGL. The [user guide](docs/user-guide.md#what-does-not-work) has the whole list.
 
 ## Install
 

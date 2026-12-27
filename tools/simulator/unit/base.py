@@ -10,7 +10,8 @@ source while it is loaded rather than keep a copy:
   damages registers when it is stopped that way,
 - the right place to go on after a system call. Unicorn sometimes says that the program counter is
   still before the call, and the lines before the call would run twice,
-- optionally a slower clock, see SIM_SLOW in simulate.py.
+- optionally a slower clock, see SIM_SLOW in simulate.py,
+- threads that end themselves, and faults of the program that it handles itself (threads.py).
 
 If the original changes in one of these places, loading stops with a message.
 """
@@ -28,11 +29,15 @@ ROOT = Path(__file__).resolve().parents[3]
 SOURCE = Path(os.environ.get("SENSUS_APPS", ROOT / "deps/ayastrebov/sensus-apps/source")) / "sim"
 MEMORY_MB = 224
 
+# Parts of the names of C++ functions that may be called on any thread
+ANY_THREAD = ("IPI_", "NString", "@QVICIFResourceStat@", "@QVICIFMedia@")
+
 
 def _load(name: str, file_name: str, change: Callable[[str], str]) -> ModuleType:
     path = SOURCE / file_name
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, None))
     module.__file__ = str(path)
+    module.ANY_THREAD = ANY_THREAD
     sys.modules[name] = module
     exec(compile(change(path.read_text()), str(path), "exec"), module.__dict__)
     return module
@@ -65,11 +70,11 @@ def _change_tile(source: str) -> str:
         "spec.loader.exec_module(S)",
         'S = sys.modules["ihu_sim"]',
     )
-    # names of C++ functions that installer.py answers
+    # names of C++ functions that installer.py and sound.py answer, on any thread
     source = _replace_once(
         source,
         "if name[:1] == '?' or",
-        "if name[:1] == '?' and 'IPI_' not in name and 'NString' not in name or",
+        "if name[:1] == '?' and not any(part in name for part in ANY_THREAD) or",
     )
     source = _replace_once(source, "size = S.A, 0x40000", "size = S.A, max(stack, 0x40000)")
     # The hook of a system call is told the right address: keep it for the loop that goes on there.
@@ -79,6 +84,21 @@ def _change_tile(source: str) -> str:
         "lambda uc, at, *_: (stopped.append(at), uc.emu_stop())",
     )
     source = _replace_once(source, "S.cover(u)\n", "S.cover(u)\n        stopped = []\n")
+    source = _replace_once(
+        source,
+        "except S.UcError as e: self.error = ",
+        "except S.UcError as e: self.error = self.error if self.handled(u) else ",
+    )
+    source = _replace_once(
+        source,
+        "pc = u.reg_read(A.UC_ARM_REG_R12)",
+        "pc = end if name == 'ExitThread' else u.reg_read(A.UC_ARM_REG_R12)",
+    )
+    source = _replace_once(
+        source,
+        "Thread(target=go, daemon=True)",
+        "Thread(target=go, daemon=True, name=f'stack {stack}')",
+    )
     source = _replace_once(
         source,
         "pc = u.reg_read(A.UC_ARM_REG_PC)\n                    if in_stub(pc)",

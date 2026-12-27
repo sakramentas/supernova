@@ -14,7 +14,10 @@ typedef struct CallbackObject {
   void *const *methods;
 } CallbackObject;
 
-/* A table in which only the third function is of interest. It is so in both classes that we use. */
+enum { CALLBACK_TABLE_SIZE = 24 };
+
+/* A table in which only the third function is of interest. It is so in two of the classes that we
+ * use. */
 #define CALLBACK_TABLE(third, others)                                                              \
   {                                                                                                \
     others, others, third, others, others, others, others, others, others, others, others, others, \

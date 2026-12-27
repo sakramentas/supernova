@@ -45,6 +45,8 @@ TILE_SIZES = {84: 62, 80: 60, 176: 126}
 # The pages that a site app needs. The browser gets all of them.
 SITE_APP_PAGES = ("media.html", "media.js", "streaming.html", "shared/supernova.css")
 
+# AudioPriority 0 is that of a music player: the unit gives its sound only to such an app. The same
+# goes for the apps of sites, which get a copy of this manifest.
 # IHU: where the store offers the package. It has run in a car with 3.2 only, but is built for the
 # older processor of the 3.0 as well.
 MANIFEST = """\
@@ -56,7 +58,7 @@ ViewProcess = web.exe
 Version = {code}
 VersionName = {version}
 MemoryKB = 20480
-AudioPriority = 1
+AudioPriority = 0
 Author = Supernova contributors
 Summary = {summary}
 IHU = 3.0 3.1 3.2

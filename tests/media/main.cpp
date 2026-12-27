@@ -34,6 +34,7 @@ static const Test TESTS[] = {
     {"playlist: live", test_live_playlist},
     {"player: plays to the end", test_plays_to_the_end},
     {"player: pause and seek", test_pause_and_seek},
+    {"player: held by a call", test_held},
     {"player: loop", test_loop},
     {"player: hidden", test_hidden},
     {"player: slow processor", test_slow_processor},

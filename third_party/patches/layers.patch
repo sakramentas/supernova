@@ -1,0 +1,39 @@
+--- a/src/render_item.cpp
++++ b/src/render_item.cpp
+@@ -1,4 +1,5 @@
+ #include "render_item.h"
++#include "engine/render/paint_pass.h"
+ #include "css_values.h"
+ #include "document.h"
+ #include "document_container.h"
+@@ -53,6 +54,14 @@
+                                   const litehtml::clipping* draw_clipping, const litehtml::clipping* cur_clipping,
+                                   const litehtml::clipping* abs_clipping, const litehtml::clipping* fixed_clipping)
+ {
++    if(hdc && reinterpret_cast<const PaintPass*>(hdc)->omits(el.get()))
++    {
++        return;
++    }
++    if(hdc && el->is_viewport_fixed())
++    {
++        y = reinterpret_cast<const PaintPass*>(hdc)->viewport_y;
++    }
+     const float                   opacity   = el->src_el()->css().get_opacity();
+     litehtml::document::ptr       doc       = el->src_el()->get_document();
+     litehtml::document_container* container = doc->container();
+--- a/include/litehtml/el_text.h
++++ b/include/litehtml/el_text.h
+@@ -25,4 +25,13 @@
+       public:
+         el_text(const char* text, const document::ptr& doc, bool allows_soft_wrap_before = false);
++
++        // The caller has verified that this remains one word, with the same break opportunities.
++        bool replace_word(const std::string& text)
++        {
++            const auto old = m_size;
++            m_text = text;
++            compute_styles(false);
++            return old.width != m_size.width || old.height != m_size.height;
++        }
+
+         void get_text(std::string& text) const override;

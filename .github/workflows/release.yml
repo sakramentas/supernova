@@ -1,0 +1,39 @@
+# Makes a GitHub release of the version that the store offers. A maintainer starts it by hand:
+# Actions, Release, Run workflow. docs/contributing/releasing.md tells what comes before.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A version that the store offers, such as 0.7.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # for the tag and the release
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # to find the commit that offered the version to cars
+
+      - name: Collect the package and the notes
+        run: python3 tools/build/release.py "$VERSION" out/release
+
+      - name: Tag that commit and publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" out/release/*.zip \
+            --target "$(cat out/release/commit.txt)" \
+            --title "Supernova $VERSION" \
+            --notes-file out/release/notes.md

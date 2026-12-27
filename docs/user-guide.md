@@ -35,7 +35,7 @@ Open the site and tap the **star**. You can then
 A site app opens its site directly. Good to know:
 
 - You have to sign in once in the app, even if you are signed in in Supernova.
-- The arrow at the right of its toolbar **hides the bar**, so that the site has the whole screen. The app remembers that. To see the bar again, for example to go back or to reload, **pull the page down at its top**. It stays for a few seconds, or for good if you tap the pin.
+- The arrow at the right of its toolbar **hides the bar**, so that the site has the whole screen. The app remembers that. To see the bar again, for example to go back or to reload, **pull the page down at its top**. On a map or a game, which keeps the finger for itself, begin the pull at the very edge. The bar stays for a few seconds, or for good if you tap the pin.
 - Its **menu** has the zoom, the view and *Find in page* for this app alone.
 - There is room for eight site apps. Remove or update them on the **Favorites** tab. After an update of Supernova, the apps there show *update available*: **Update** gives them the new version, looks for the site's icon again, and keeps your sign-ins.
 - Each takes about 14 MB, because it carries the whole engine.
@@ -53,6 +53,8 @@ On the **Media** tab:
 
 The picture shows only while the car is parked. When you drive off, the sound goes on.
 
+A video takes the car's sound from the radio when it starts. If you switch the radio on, or a call comes, the video pauses. After the call it goes on by itself.
+
 The car lets connections out only over **https on port 443**. Many IPTV lists use other ports; their channels do not open in the car.
 
 ## Settings
@@ -67,7 +69,7 @@ The car lets connections out only over **https on port 443**. Many IPTV lists us
 | YouTube | its player needs parts of a browser that Supernova does not have yet |
 | Netflix and other protected films | the key is given only to licensed devices (DRM), and Supernova does not get around that |
 | Captchas, embedded maps, pages inside pages | `iframe` shows only a card with the address. For Google's captcha, Supernova offers another search |
-| Games and drawings on `canvas`, WebGL | not there yet |
+| WebGL, and with it Google Maps | Drawing in 2D works: charts, simple maps, games. |
 | Live updates over a permanent connection (`WebSocket`) | not there yet; reload the page to see news |
 | Sending files, tabs, downloads | not there yet |
 | Videos in H.265 or AV1, or larger than 1280 × 736 | the processor is too slow for them |
@@ -87,5 +89,5 @@ It opened, or it did not? Both help the next person: [tell us](https://github.co
 - **A site does not open.** The page says whether it is more likely the signal or Supernova, with a line of small print. A photo of that page helps a lot in a [site report](https://github.com/sakramentas/supernova/issues/new?template=site-report.yml).
 - **A page is empty or looks broken.** Report the site, too.
 - **"This page is too much for the car."** Its programs did not come to an end, so Supernova has stopped them. You can still read what is there, or load the page again.
-- **Supernova is frozen, or the screen stays black.** Wait for ten seconds: a program that hangs ends by itself, and you can open it again. Then please put a USB stick into the car, leave Supernova open for ten seconds, and [send us](https://github.com/sakramentas/supernova/issues/new?template=car-report.yml) the file `Supernova-trouble.log` from it.
+- **Supernova is frozen, or the screen stays black.** Wait for half a minute; most of the time it comes back. If it does not, lock the car and let it rest for about half an hour, so that the unit starts anew. Then please put a USB stick into the car, leave Supernova open for ten seconds, and [send us](https://github.com/sakramentas/supernova/issues/new?template=car-report.yml) the file `Supernova-trouble.log` from it.
 - **Supernova does not start any more.** Remove and install it again with Homebrew. This deletes your favorites and logins.

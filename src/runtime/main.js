@@ -2,7 +2,7 @@
 //
 // The JavaScript runtime: what a page expects around it. The DOM itself is linkedom's; window,
 // events, timers, requests, storage and so on are made here. Nothing here draws: when the page
-// has changed, it is written as HTML and handed to the engine (page/render.js).
+// has changed, the engine gets a batch of text edits or a new HTML snapshot (page/render.js).
 //
 //   dom/        members and classes of the DOM that linkedom lacks
 //   input/      touches, the keyboard, the focus
@@ -55,7 +55,10 @@ globalThis.__hooks = {
   importModule,
   videoStateChanged: receiveReport,
   videoControl: pressControl,
-  resized: () => fireAtWindow('resize'),
+  resized() {
+    renderAnew();
+    fireAtWindow('resize');
+  },
   zoomed() {
     renderAnew();
     fireAtWindow('resize'); // the window has another size in the page's eyes

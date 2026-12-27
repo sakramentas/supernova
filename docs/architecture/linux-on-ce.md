@@ -93,8 +93,8 @@ This has consequences:
 
 The host does not know in advance where the programs begin. It has a small table
 (`src/host/app/embedded.c`) that begins with the mark `0x45474E45 0x54415F45`. `join.py` finds the mark in the
-`.exe` and writes over it: the entry address of the engine and a 1, then the same for the player. If
-the 1 is missing, the program was not joined, and the host says so in its log.
+`.exe` and writes over it: the entry address of the engine, a 1 and the address behind the engine, then
+the same for the player. If the 1 is missing, the program was not joined, and the host says so in its log.
 
 ## Starting
 
@@ -138,6 +138,23 @@ use.
 
 The media player starts the same way, on its own thread, when a page opens the first video.
 
+## Starting anew
+
+When a program has failed, its data may be in any state, so it cannot go on. But the thread can end,
+and the host can call `engine_entry()` a second time on a new one. A Linux program would be loaded
+again from its file; here the same memory has to serve twice. So `syscalls.c` does the loader's work:
+
+- The first call keeps a copy of everything that the program may write to, before anything has been
+  written: the writable segments of the ELF file, about as large as their part in the file.
+- `abort()`, an uncaught C++ exception and the end of the memory all lead to `EngineHost.abort`. The
+  host ends the thread there and never comes back.
+- The second call gives all chunks of memory back, writes the copy over the segments, sets the rest
+  of them to zero and then does the same as the first one.
+
+What the host has given to the program by itself, such as the bytes of a font file, the host has to
+take back by itself (`src/host/app/engine_thread.c`). Why the app does all this instead of simply
+ending: [When the engine fails](head-unit.md#when-the-engine-fails).
+
 ## System calls
 
 In musl every system call goes through a handful of small functions with the instruction `svc 0`.
@@ -156,8 +173,10 @@ musl from its source when a program is linked, so no other step is needed.
 
 What the calls do is written down as a table in `src/platform/syscalls.c`. In short:
 
-- **Memory**: `mmap` hands out pages of chunks of 1 MB or more that come from the host. `brk` and
-  `mremap` fail on purpose; musl then takes other ways. At most 64 chunks exist at a time.
+- **Memory**: `mmap` hands out pages of chunks of 1 MB or more that come from the host
+  (`src/platform/pages.c`), 256 MB at most. `brk` and `mremap` fail on purpose; musl then takes other
+  ways. When there is no memory left, only whoever asks for 4 MB or more in one piece gets a no. Whoever
+  gets not even a small piece could not go on, so then the program [starts anew](#starting-anew).
 - **Output**: everything that is printed goes to the host's log, so `printf()` and the messages of
   libraries can be seen there.
 - **Time, random numbers, the end of the program**: functions of the host.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //
 // Draws the page: writes the document as HTML and hands it to the engine, which lays it out and
-// paints it. This happens after every change, so nothing in the loops below may be expensive.
+// paints it. Text-only updates can skip this walk. Canvas pixels stay in the engine.
 //
 // The HTML differs from the page's own in these points:
 //   - elements have their number (data-n), by which the engine names them (dom/node-numbers.js);
@@ -11,8 +11,14 @@
 //   - our own dialogs stand at the end of the body.
 import { END, NEXT, START, VALUE } from 'linkedom-symbols';
 import { native } from '../native.js';
+import { canvasId } from '../dom/canvas.js';
 import { typedTextOf } from '../dom/form-fields.js';
-import { beginRendering, registerElement } from '../dom/node-numbers.js';
+import {
+  beginRendering,
+  registerElement,
+  existingNumberOf,
+  elementWithNumber,
+} from '../dom/node-numbers.js';
 import { absoluteUrl } from '../net/addresses.js';
 import { URL } from '../net/url.js';
 import { updateAddressBar } from './address-bar.js';
@@ -21,6 +27,7 @@ import { changes } from './changes.js';
 import { prepareStyleAttribute } from './css-text.js';
 import { renderDialog } from './dialogs.js';
 import { escapeHtml } from './escape-html.js';
+import { observeImage } from './images.js';
 import { loadLink } from './links.js';
 import { renderBackdrop } from './overlay.js';
 import { runAddedScript } from './scripts.js';
@@ -96,12 +103,20 @@ const replacementAttributes = (element, style) => {
   return `data-n="${registerElement(element)}" class="${className}" style="${styles}"`;
 };
 
-/** Scripts cannot draw on a canvas here (getContext returns null), but it takes its place. */
-const renderCanvas = canvas => {
-  const width = canvas.getAttribute('width') || 300;
-  const height = canvas.getAttribute('height') || 150;
-  const style = `display:inline-block;background:#000;width:${width}px;height:${height}px`;
-  return `<div ${replacementAttributes(canvas, style)}></div>`;
+const writeCanvas = (html, canvas) => {
+  const id = canvasId(canvas);
+  html.push(
+    '<canvas data-n="',
+    registerElement(canvas),
+    '" width="',
+    canvas.width,
+    '" height="',
+    canvas.height,
+    '"',
+  );
+  if (id) html.push(' src="canvas:', id, '"');
+  writeAttributes(html, canvas, ['src', 'width', 'height']);
+  html.push('></canvas>');
 };
 
 /** A page within the page cannot be shown: in its place is a card that leads there. */
@@ -146,7 +161,13 @@ const writeOrdinaryElement = (html, element) => {
   const name = element.localName;
   if (name === 'dialog' && element.hasAttribute('data-modal')) html.push(renderBackdrop(0.5));
   html.push('<', name, ' data-n="', registerElement(element), '"');
-  writeAttributes(html, element);
+  if (name === 'img') {
+    const source = observeImage(element);
+    if (source) html.push(' src="', escapeHtml(source), '"');
+    writeAttributes(html, element, ['src', 'srcset', 'sizes']);
+  } else {
+    writeAttributes(html, element);
+  }
   if (element === page.focused) html.push(' data-focus="1"');
   html.push('>');
   if (VOID_ELEMENTS.has(name)) return false;
@@ -186,7 +207,7 @@ const writeElement = (html, sheets, element) => {
       addSheets(sheets, element, sheetsOfLink(element));
       return false;
     case 'canvas':
-      html.push(renderCanvas(element));
+      writeCanvas(html, element);
       return false;
     case 'iframe':
       html.push(renderFrame(element));
@@ -245,12 +266,55 @@ const loadAddedElements = () => {
   }
 };
 
+// A retained text update must preserve tokenization, attributes, generated content and the
+// set of renderable nodes. A single unsupported mutation sends the complete snapshot instead.
+const patchWords = leaves => {
+  if (!leaves || !leaves.length || !native.patchWords) return false;
+  const batch = [];
+  for (const parent of leaves) {
+    const id = existingNumberOf(parent);
+    const child = parent.firstChild;
+    if (
+      !id ||
+      elementWithNumber(id) !== parent ||
+      !parent.isConnected ||
+      child?.nodeType !== TEXT ||
+      child !== parent.lastChild ||
+      !/^[A-Za-z0-9]{1,64}$/.test(child[VALUE]) ||
+      !/^(span|div|b|p|em|strong|i|small|td|th|output|h[1-6])$/.test(parent.localName)
+    )
+      return false;
+    batch.push(id, child[VALUE]);
+  }
+  return native.patchWords(batch);
+};
+
+const pixel = /^-?(?:[0-9]+[.]?)?[0-9]+px$/;
+const moveBoxes = moves => {
+  if (!native.moveBoxes || page.isPlain) return false;
+  const batch = [];
+  for (const [element, [left, top]] of moves) {
+    const id = existingNumberOf(element);
+    const offsets = [left, top, element.style.left, element.style.top];
+    if (
+      !id ||
+      !element.isConnected ||
+      elementWithNumber(id) !== element ||
+      !offsets.every(value => value?.length <= 24 && pixel.test(value))
+    )
+      return false;
+    batch.push(id, ...offsets.map(parseFloat));
+  }
+  return native.moveBoxes(batch);
+};
+
 /** Hook renderDocument */
 export const renderIfChanged = () => {
   if (!page.document || isRenderingHeld()) return;
   loadAddedElements();
   if (!changes.dirty) return;
-  changes.dirty = false;
-  native.setDocument(renderDocument());
+  const update = changes.take();
+  const retained = update?.moves ? moveBoxes(update.moves) : patchWords(update?.leaves);
+  if (!retained) native.setDocument(renderDocument());
   updateAddressBar();
 };

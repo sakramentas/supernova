@@ -78,13 +78,14 @@ A square PNG of 180 × 180 pixels without transparent corners looks best. A name
 
 | Works | Does not work yet |
 |---|---|
-| HTML, flexbox, grid, custom properties, nesting, modern colours | `canvas`, WebGL |
-| SVG, PNG, JPEG, GIF (first picture) | WebP and AVIF pictures, `iframe` |
+| HTML, flexbox, grid, custom properties, nesting, modern colours, Canvas 2D | WebGL; `Path2D`, patterns, shadows and `toDataURL` of a canvas |
+| SVG, PNG, JPEG, still WebP, GIF (first picture) | AVIF pictures, animated WebP, `iframe` |
 | ES modules, `import()`, async functions, `Intl` | `WebSocket`: ask again with `fetch` every few seconds |
-| React, Vue, Preact and other frameworks | service workers, notifications |
+| React, Vue, Preact, two classic workers at a time | service workers, module workers, `fetch` in a worker, notifications |
 | `fetch`, cookies, `localStorage`, `history` | geolocation, camera, microphone |
 | `<video>` and `<audio>`: mp4, webm, mp3, HLS | uploads of files |
 | forms, the on-screen keyboard, `<dialog>` | multi-touch |
+| `touch-action: none`, or `preventDefault()` in a listener for touches with `{ passive: false }`: the page keeps the finger | |
 
 [CSS support](architecture/css-support.md) has the details. The memory of a page's scripts ends at 32 MB; a page of a few hundred elements is quick, one of ten thousand is slow.
 
@@ -96,7 +97,7 @@ A square PNG of 180 × 180 pixels without transparent corners looks best. A name
 const inCar = navigator.userAgent.includes('Supernova');
 ```
 
-The whole text is `Mozilla/5.0 (Windows CE 7; ARM; Mobile) Supernova/0.7.0`. When somebody chooses the desktop view, it is `Mozilla/5.0 (X11; Linux armv7l) Supernova/0.7.0`.
+The whole text is `Mozilla/5.0 (Windows CE 7; ARM; Mobile) Supernova/0.7.4`. When somebody chooses the desktop view, it is `Mozilla/5.0 (X11; Linux armv7l) Supernova/0.7.4`.
 
 Use it to choose a larger layout. Please do not lock other browsers out.
 

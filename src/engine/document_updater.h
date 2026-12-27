@@ -2,10 +2,10 @@
  *
  * Brings the page's document from the runtime to the View, and decides when.
  *
- * The runtime keeps the DOM. When scripts have changed it, the runtime writes the whole document as
- * HTML again, and the View parses it and lays it out. That is the most expensive step of all, so it
- * waits while somebody is typing, and a page that changes all the time gets only a part of the
- * processor's time.
+ * The runtime keeps the DOM. Changes to simple words can update the existing layout. Other changes
+ * send a fresh HTML snapshot which the View parses and lays out. That is the most expensive step of
+ * all, so it waits while somebody is typing, and a page that changes all the time gets only a part
+ * of the processor's time.
  */
 #pragma once
 

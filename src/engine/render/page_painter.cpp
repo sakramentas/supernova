@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <litehtml/render_item.h>
 
 #include "engine/render/drawing.h"
 #include "engine/render/pixels.h"
@@ -30,16 +31,41 @@ void PagePainter::set_page(litehtml::document *document, float scroll_top) {
 
 // ---- passes ----
 
+const uint32_t *PagePainter::draw_layer(const std::shared_ptr<render_item> &item, float x, float y,
+                                        int top, int lines) {
+  pass_top_ = top;
+  pass_bottom_ = top + lines;
+  layers_.begin_strip(top, lines, 0);
+  const position clip(0, top, width_, lines);
+  draw_element_layer(item, 0, x, y, &clip, nullptr, nullptr, nullptr, nullptr);
+  return layers_.strip_pixels();
+}
+
+ClipRect PagePainter::measure_layer(const std::shared_ptr<render_item> &item, float x, float y,
+                                    int top, int lines) {
+  pass_top_ = top;
+  pass_bottom_ = top + lines;
+  ClipRect area = {width_, top + lines, 0, top};
+  std::vector<uint64_t> no_hashes; // a pass with hashes does not draw
+  band_hashes_ = &no_hashes;
+  painted_area_ = &area;
+  const position clip(0, top, width_, lines);
+  draw_element_layer(item, 0, x, y, &clip, nullptr, nullptr, nullptr, nullptr);
+  painted_area_ = nullptr;
+  band_hashes_ = nullptr;
+  return area;
+}
+
 void PagePainter::measure_bands(int first, int last, std::vector<uint64_t> &hashes) {
   hashes.assign((size_t)(last - first), 1);
   band_hashes_ = &hashes;
   first_measured_band_ = first;
-  walk_page(first * BAND_LINES - (int)scroll_top_, last * BAND_LINES - (int)scroll_top_);
+  walk_page(first * BAND_LINES, last * BAND_LINES);
   band_hashes_ = nullptr;
 }
 
 const uint32_t *PagePainter::draw_bands(int first, int last) {
-  const int top = first * BAND_LINES - (int)scroll_top_;
+  const int top = first * BAND_LINES;
   const int lines = (last - first) * BAND_LINES;
   layers_.begin_strip(top, lines);
   walk_page(top, top + lines);
@@ -53,6 +79,11 @@ void PagePainter::walk_page(int top, int bottom) {
   if (!document_) {
     return;
   }
+  // Keep raster coordinates anchored to the document. Subtracting each new scroll position
+  // before rounding led to different edge pixels for the same cached row.
+  PaintPass pass = pass_ ? *pass_ : PaintPass{};
+  pass.viewport_y = scroll_top_;
+  scroll_top_ = 0;
   // The background of a page goes on below the end of the page, but litehtml leaves it out when
   // nothing of the page is asked for. So a pass that begins below the end asks for the page's last
   // line too.
@@ -64,8 +95,9 @@ void PagePainter::walk_page(int top, int bottom) {
   const int first_line = std::max(last_line, -(int)scroll_top_);
   const int clip_top = std::min(top, first_line);
   const position clip(0, clip_top, width_, bottom - clip_top);
-  document_->draw(0, 0, -scroll_top_, &clip);
+  document_->draw(reinterpret_cast<uint_ptr>(&pass), 0, 0, &clip);
   draw_found_words();
+  scroll_top_ = pass.viewport_y;
 }
 
 // Half transparent, so that the words can be read below, whatever the colours of the page.
@@ -157,6 +189,13 @@ bool PagePainter::begin_item(const position &bounds, const clipping *clip, const
 }
 
 void PagePainter::add_to_bands(const ClipRect &area, const clipping *clip, ItemHash hash) {
+  if (painted_area_) {
+    painted_area_->x0 = std::min(painted_area_->x0, area.x0);
+    painted_area_->y0 = std::min(painted_area_->y0, area.y0);
+    painted_area_->x1 = std::max(painted_area_->x1, area.x1);
+    painted_area_->y1 = std::max(painted_area_->y1, area.y1);
+    return;
+  }
   if (!group_hashes_.empty()) {
     hash.add(group_hashes_.back());
   }

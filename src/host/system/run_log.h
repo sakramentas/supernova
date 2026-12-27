@@ -9,6 +9,8 @@
  *   data\trouble.log  when the program was stuck, and in what; Supernova-trouble.log. It stays, so
  *                     that somebody can fetch it days later
  *
+ * The app of a site has its number in the names on the stick, such as Supernova-F0.log.
+ *
  * ihu_log writes the lines, see log.c.
  */
 #pragma once

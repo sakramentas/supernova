@@ -41,3 +41,11 @@ static inline void append_int(StringBuilder *b, long long value) {
   char digits[INT64_DIGITS];
   append_bytes(b, digits, (unsigned)format_int64(digits, value));
 }
+
+/* 0x and eight digits, as addresses are written. */
+static inline void append_hex(StringBuilder *b, unsigned value) {
+  append(b, "0x");
+  for (int shift = 28; shift >= 0; shift -= 4) {
+    append_char(b, "0123456789abcdef"[value >> shift & 15]);
+  }
+}

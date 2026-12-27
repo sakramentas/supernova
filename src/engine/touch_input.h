@@ -31,7 +31,10 @@ public:
 
   /* Scrolls on after the finger has left. Returns false if the page stands still. To be called
    * with every tick. */
-  bool glide();
+  int glide(unsigned now);
+  bool scrolling() const;
+
+  void stop_glide() { finger_.speed = 0; }
 
   /* The page under the finger is another one now. */
   void page_replaced();
@@ -45,9 +48,9 @@ private:
 
   void press_page(int x, int y);
   void drag_page(int x, int y);
-  void release_page();
+  void release_page(int x, int y);
   void cancel_page(int x, int y);
-  void send_event(const char *kind, int x, int y);
+  bool send_event(const char *kind, int x, int y);
 
   /* Returns how many lines the page has moved down in the window, because the toolbar came. */
   int pull_beyond_top(float distance);
@@ -72,10 +75,13 @@ private:
     int start_y = 0;
     /* It has moved too far for a tap. */
     bool is_dragging = false;
+    bool captured = false;
     int last_y = 0;
     unsigned last_moved_at = 0;
     /* Upwards, in pixels per millisecond. The page keeps it when the finger has left. */
     float speed = 0;
+    unsigned glide_at = 0;
+    float carry = 0;
     /* So far the page was pulled down although it was at its beginning already. */
     float pulled_beyond_top = 0;
     /* The DOM node where the touch began, or 0. */

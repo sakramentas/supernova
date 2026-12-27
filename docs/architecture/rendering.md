@@ -42,11 +42,12 @@ We did not write the hard parts ourselves: [litehtml](https://github.com/litehtm
 
 ## From the DOM to a layout
 
-The DOM lives in JavaScript, where the scripts are. When it has changed, the runtime writes the **whole tree as one string of HTML** and hands it over. litehtml reads that string into elements of its own and lays them out. So there are two trees, and only the string goes from one to the other. [Decision 3](decisions.md) tells why.
+The runtime owns the DOM. The diagram above shows the complete snapshot path used on first layout and after a structural edit. On subsequent frames the runtime collects edits until a geometry query or the next update.
 
-What this means in practice:
-
-- **Every change costs a whole layout.** The engine therefore collects changes: after a layout it rests for as long as that layout took, ten seconds at most, so scripts and fingers get their turn.
+- A batch of at most 128 single alphanumeric words can reuse the existing text elements. The engine validates the entire batch before applying any change. Different measurements trigger a single layout.
+- An absolutely positioned element with explicit pixel values for both `left` and `top` can move in the existing tree. At 100% zoom the engine checks the previous offsets against the cascade. The layout pass updates hit testing and clipping.
+- Mixed or unsupported edits use a fresh HTML snapshot. A synchronous geometry read flushes pending layout. Updates caused by several arriving images can share one layout.
+- Canvas commands update a native surface. Its revision enters the band hash so pixels can change without any DOM update.
 - **Numbers connect the two trees.** The runtime writes `data-n="12"` into each tag. A touch is turned into such a number (`View::node_at`), and scripts ask for the place of a number (`View::node_box`).
 - **What only the layout knows would be lost.** `View` carries over how far a box within the page was scrolled.
 - **Style sheets stay.** Reading CSS is slow, and big sites have megabytes of it. So the runtime hands over the text of each sheet once and speaks of it by number from then on. `PageStyles` reads each sheet once, too, whatever happens to the others around it. The text is not kept in the scripts' memory: a single letter beyond Latin-1 would make QuickJS spend two bytes on every one.
@@ -134,7 +135,7 @@ Bands that need painting are drawn in *strips* of up to eight neighbours, becaus
 
 - **Places count from the top of the page.** litehtml gives places in the window, which change with every step of scrolling. `ItemHash` adds the scroll position again.
 - **Places are rounded to a sixteenth of a pixel** in the hash. They are sums of many fractions, and at another scroll position the last digits come out differently. Without the rounding, bands would be painted again for nothing.
-- **`position: fixed` breaks the idea.** Such an element moves over the page while it scrolls, so on a page that has one, all bands are measured again at each step, and those under the element are painted again. Nothing is painted ahead either. Pages without fixed elements scroll much better.
+- **Viewport layers** let small, independently stacked bars sit above cached page bands. Up to four eligible fixed or sticky controls share at most 320 ARGB rows. Each sticky control with `top: 0` moves within its containing block. The same render item supplies painting, hit tests and geometry. Complex stacking, clipping, transforms or large controls cause a full viewport paint on scroll. Oversized effects and overflowing children need visual verification.
 
 ### Painting ahead
 
@@ -217,3 +218,22 @@ Pictures of earlier pages go first when there is no more room, then the ones tha
   ```
 
 - **Loops over pixels** are in `render/pixels.h`, `text.cpp`, `LayerStack::pop`, `PagePainter::fill_rect` and `PagePainter::dither`. One instruction more there is over half a million more per screen.
+
+
+## Images, drawing and scheduling
+
+The build pins libwebp and uses its portable decoder for still pictures. It rejects inputs above 4,194,304 pixels and can scale while decoding into premultiplied BGRA. Intrinsic dimensions are kept for layout. The runtime picks one candidate from `picture` or `srcset` with simple `px` and `vw` sizes. This selection covers a subset of media queries.
+
+Canvas 2D uses PlutoVG paths, transforms, gradients, dashes, simple text, images and RGBA pixel transfers. Up to 12 surfaces share 8 MiB within the image budget. A surface can have at most 4096 pixels per side. Pixel reads are blocked after drawing a network image, including through another canvas. There is no CORS-based read permission yet. WebGL, `Path2D`, patterns, shadows, exporting pixels to an encoded image, drawing a canvas into itself and complex text shaping remain unsupported.
+
+Timers use a deadline heap and yield after 64 tasks or 4 ms between callbacks. Animation callbacks share a timestamp and target 60 Hz. An individual script can take longer than that. The engine thread waits for Qt to consume an outstanding frame and wakes on input. The host logs swap intervals during continuous activity. A swap can repeat page pixels and the sample resets across idle gaps over 250 ms.
+
+Classic workers have separate QuickJS runtimes. They take turns on the engine thread. Their two heaps are capped at 6 MiB each. The initial script can be a local blob or a JavaScript response requested from the page's origin. The host request interface does not report the final URL after redirects. The worker has no DOM, file or fetch bindings. `platform/worker-scope.js` gives it what most scripts expect around them: timers, a console, `TextEncoder`, `location`, `navigator`. A 1 MiB source limit, a 256 KiB message limit and two seconds for each turn apply. While a worker is at work, the page stands still, as it does for a script of its own. This subset omits module workers, `importScripts`, service workers and actual parallel execution. Isolation between these JS contexts does not provide process isolation.
+
+## Checking a change
+
+Run `make desktop` and `node --test tests/runtime/{render-pipeline,canvas,workers}.test.mjs` in Bash. On desktop, `TRACE_RENDER=1` adds cumulative snapshot, text, move, layout and band counts to the `stats` command. `VERIFY_PAINT=1` compares the visible rows with a full paint. This costs extra work and should be off for timing.
+
+After `make package`, run `deps/venv/bin/python tools/simulator/scroll_cost.py`. The test drives the same eight finger moves on a local page with 64 rows, a sticky title and a fixed menu. Set `ELF` and pass the matching stage directory when comparing builds. The counts omit startup, Qt, GPU upload and physical display time.
+
+For device testing, compare a cold load, ten long drags, control taps and page exit on the same parked unit. Keep the video restrictions enabled. Record separately whether controls work, time from touch to first visible movement, frame intervals including stalls and memory after navigation. A 60 Hz target allows 16.7 ms per frame. Neither timer requests nor emulator instruction counts establish displayed FPS.

@@ -2,6 +2,7 @@
 //
 // A page begins: its document is made, the global object becomes its window, and its scripts run.
 import { parseHTML } from 'linkedom';
+import { installCanvas } from '../dom/canvas.js';
 import { installDisclosure } from '../dom/disclosure.js';
 import { installDocumentMembers } from '../dom/document-members.js';
 import { completeStructure } from '../dom/document-structure.js';
@@ -22,6 +23,7 @@ import { watchForBlankPage } from './blank-page-notice.js';
 import { offerOtherSearchAtCaptcha } from './captcha-notice.js';
 import { markChanged } from './changes.js';
 import { beginHistory } from './history.js';
+import { installImages } from './images.js';
 import { loadLink } from './links.js';
 import { readImportMap } from './modules.js';
 import { requestDocumentScripts } from './scripts.js';
@@ -41,6 +43,8 @@ const installMembers = standsForMedia => {
   installInterfaces(page.document); // first: the others add to these classes
   installWindow();
   installGeometry();
+  installImages();
+  installCanvas();
   installInteraction();
   installHandlerProperties();
   installMedia(standsForMedia);

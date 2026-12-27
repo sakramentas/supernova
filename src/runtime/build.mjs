@@ -6,7 +6,7 @@
 //
 // The engine starts the script anew for every page, so what is not needed is left out: linkedom
 // gets a small replacement for its CSS parser, and the table is only read here, not made.
-import { build } from 'esbuild';
+import { build, transform } from 'esbuild';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -30,7 +30,7 @@ const REPLACED_MODULES = [
   [/^linkedom$/, () => linkedomFile('index.js')],
   [/^linkedom-symbols$/, () => linkedomFile('shared/symbols.js')],
   [/^linkedom\/(shared|html)\//, name => linkedomFile(name.slice('linkedom/'.length))],
-  // There is no canvas; this is what linkedom takes where the package "canvas" is missing.
+  // linkedom gets a lightweight placeholder. dom/canvas.js installs native 2D contexts on demand.
   [/canvas\.cjs$/, () => join(LINKEDOM, 'commonjs/canvas-shim.cjs')],
   [/^cssomnom/, () => join(here, 'dom/style-sheet.js')],
   [/^css-select$/, () => join(here, 'dom/compiled-selectors.js')],
@@ -38,10 +38,20 @@ const REPLACED_MODULES = [
 ];
 
 /**
- * Lines that are added to linkedom, so that a change of the document is seen at once: after which
- * text, what. page/changes.js explains __change.
+ * Lines that are added to linkedom: after which text, what.
+ *
+ * - A change of the document is seen at once. page/changes.js explains __change.
+ * - preventDefault() has no effect in a passive listener. See dom/passive-listeners.js.
  */
 const LINKEDOM_ADDITIONS = {
+  'interface/event-target.js': [
+    [
+      'listeners.delete(listener);',
+      'this._isInPassiveListener = __isPassive(this.type, currentTarget, options);',
+    ],
+    ['delete this.currentTarget;', 'this._isInPassiveListener = false;'],
+  ],
+  'interface/event.js': [['preventDefault() {', 'if (this._isInPassiveListener) return;']],
   'interface/mutation-observer.js': [
     [
       'export const attributeChangedCallback = (element, attributeName, oldValue) => {',
@@ -49,14 +59,17 @@ const LINKEDOM_ADDITIONS = {
     ],
     [
       'export const moCallback = (element, parentNode) => {',
-      `__change.dirty = true;
+      `__change.child(element, parentNode);
        if (!parentNode && (element.localName === "script" || element.localName === "link")) {
          __change.added.push(element);
        }`,
     ],
   ],
   'interface/css-style-declaration.js': [
-    ['attr[VALUE] = style.toString();', '__change.dirty = true;'],
+    [
+      'let attr = updateKeys(style);',
+      '__change.style(refs.get(style),name,style.get("left"),style.get("top"));',
+    ],
   ],
 };
 
@@ -77,6 +90,22 @@ const addToFile = (source, path, additions) => {
 };
 
 const fileFilter = path => new RegExp(path.replace(/[/.]/g, '[\\\\/.]') + '$');
+
+/** import text from './file.js?text' brings the minified text of a script that runs elsewhere. */
+const scriptsAsText = {
+  name: 'scripts-as-text',
+  setup(builder) {
+    builder.onResolve({ filter: /\?text$/ }, ({ path, resolveDir }) => ({
+      path: join(resolveDir, path.slice(0, -'?text'.length)),
+      namespace: 'text',
+    }));
+    builder.onLoad({ filter: /./, namespace: 'text' }, async ({ path }) => {
+      const source = await readFile(path, 'utf8');
+      const { code } = await transform(source, { minify: true, target: 'es2022' });
+      return { contents: code.trim().replace(/;$/, ''), loader: 'text' };
+    });
+  },
+};
 
 const adaptLibraries = {
   name: 'adapt-libraries',
@@ -123,7 +152,7 @@ const buildRuntime = async () => {
     minify: true,
     target: 'es2022',
     define: { SUPERNOVA_VERSION: JSON.stringify(await readVersion()) },
-    plugins: [adaptLibraries],
+    plugins: [scriptsAsText, adaptLibraries],
     metafile: true,
     logLevel: 'warning',
   });

@@ -12,7 +12,7 @@ What we would like to do, roughly in this order. Nothing here is a promise. If s
 - **Keep the programs of sites on the unit.** Their files have a new name for every version, so they never change. The second visit would need neither download nor compilation.
 - **Take over what a page has compiled.** Scripts of big sites need seconds just to be read.
 - **Read HTML in C++**, as we do with CSS already. Today JavaScript does it.
-- **Lay out only what has changed.** Today every change lays out the whole page.
+- **Lay out only what has changed.** Simple words and pixel offsets reuse the tree. Structural changes still need a full snapshot.
 - **One engine for all site apps** in place of a copy in each.
 
 ## More of the web
@@ -22,7 +22,7 @@ What we would like to do, roughly in this order. Nothing here is a promise. If s
 - `iframe`, and with it captchas and embedded players
 - `WebSocket`
 - `@font-face`: many sites have their icons in a font of their own
-- `canvas`
+- WebGL, the rest of Canvas 2D (`Path2D`, patterns, shadows) and a compositor for moving map tiles
 - Subtitles; changing the quality of a stream when the connection gets worse
 - YouTube: its embeddable player starts in our engine, but it needs `MediaSource` and a declared identity of the app
 

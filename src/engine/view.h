@@ -25,6 +25,7 @@
 #include "engine/render/page_styles.h"
 #include "engine/render/text_finder.h"
 #include "engine/render/video_places.h"
+#include "engine/render/viewport_layers.h"
 #include "engine/text.h"
 
 class View {
@@ -55,7 +56,31 @@ public:
   bool layout_is_incomplete() const { return layout_is_incomplete_; }
 
   // An answer to `wanted_images`: the file, or no data if it did not come. layout() has to follow.
-  void set_image(const std::string &url, const void *data, unsigned size);
+  const Image *completed_image(const std::string &url) const { return images_.completed(url); }
+
+  struct Movement {
+    int node;
+    float old_left, old_top, left, top;
+  };
+
+  bool move_boxes(const std::vector<Movement> &moves);
+  enum class Change { Snapshot, Paint, Layout };
+  Change replace_words(const std::vector<std::pair<int, std::string>> &words);
+
+  void clear_canvases() { images_.clear_canvases(); }
+
+  CanvasResult canvas(int id, const char *op, const float *values, const char *color, float opacity,
+                      float line_width, unsigned char *pixels, size_t length, const char *source) {
+    const auto result =
+        images_.canvas(id, op, values, color, opacity, line_width, pixels, length, source);
+    if (result == CanvasResult::Changed) {
+      bands_.page_changed();
+      layers_.invalidate();
+    }
+    return result;
+  }
+
+  bool set_image(const std::string &url, const void *data, unsigned size);
 
   float document_height() const { return doc_ ? (float)doc_->height() : 0; }
 
@@ -178,6 +203,7 @@ private:
   } middle_;
 
   // Something stays in its place while the page scrolls.
+  ViewportLayers layers_;
   bool has_fixed_elements_ = false;
 
   // What `out` had after the last paint(): the page's line at the top and the number of lines.

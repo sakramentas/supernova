@@ -8,17 +8,22 @@
  * the clock goes on, but no round passes either. */
 enum {
   ROUND_MS = 500,
-  ROUNDS_UNTIL_NOTE = 4, /* 2 seconds */
-  ROUNDS_UNTIL_END = 16, /* 8 seconds */
+  ROUNDS_UNTIL_NOTE = 4,  /* 2 seconds */
+  ROUNDS_UNTIL_END = 120, /* a minute */
 };
 
 enum { STACK_SIZE = 64 << 10 };
 
 static volatile unsigned beats;
+static volatile int is_on_screen = 1;
 static const wchar_t *volatile current_step;
 
 void watchdog_beat(void) {
   __atomic_add_fetch(&beats, 1, __ATOMIC_RELEASE);
+}
+
+void watchdog_set_on_screen(int now_on_screen) {
+  is_on_screen = now_on_screen;
 }
 
 const wchar_t *watchdog_step(const wchar_t *step) {
@@ -41,6 +46,9 @@ static DWORD watch(void *unused) {
     Sleep(ROUND_MS);
     unsigned now = __atomic_load_n(&beats, __ATOMIC_ACQUIRE);
     if (now != seen) {
+      if (silent_rounds >= ROUNDS_UNTIL_NOTE) {
+        ihu_log(L"[host] the GUI thread is back after %d s", silent_rounds * ROUND_MS / 1000);
+      }
       seen = now;
       silent_rounds = 0;
       continue;
@@ -50,7 +58,7 @@ static DWORD watch(void *unused) {
       const wchar_t *step = current_step;
       host_thread_start(write_note, (void *)(step ? step : L"in Qt or in our own code"));
     }
-    if (silent_rounds == ROUNDS_UNTIL_END) {
+    if (silent_rounds >= ROUNDS_UNTIL_END && !is_on_screen) {
       host_end_now(); /* without the log and the USB stick, which may be stuck as well */
     }
   }

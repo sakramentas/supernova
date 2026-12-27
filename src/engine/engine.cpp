@@ -2,6 +2,9 @@
 #include "engine/engine.h"
 
 #include <algorithm>
+#ifndef __arm__
+#include <cstdlib>
+#endif
 #include <utility>
 
 #include "engine/address.h"
@@ -86,6 +89,7 @@ void Engine::load(int serial, const char *url, const char *html, unsigned size, 
   const bool is_error_page = kind == LOAD_ERROR_PAGE;
   const Navigation::Arrival arrival = navigation.arrive(url, is_error_page);
   script.end_page();
+  view.clear_canvases();
   if (navigation.is_waiting_for_page()) {
     navigation.stop(); // the old page's farewell has asked for another one: too late
   }
@@ -211,9 +215,7 @@ int Engine::tick() {
   }
   page_search.tick();
   navigation.update_progress();
-  if (touch_input.glide()) {
-    wait = 0;
-  }
+  wait = std::min(wait, touch_input.glide(now));
 
   video.update_controls(host.ticks());
   const bool is_idle = wait > MIN_TIME_TO_PAINT_AHEAD && !touch_input.is_down() &&
@@ -265,6 +267,12 @@ int Engine::run_timers(unsigned now) {
 }
 
 void Engine::stats(unsigned out[8]) const {
+#ifndef __arm__
+  if (getenv("TRACE_RENDER")) {
+    log_line(host, "[render] snapshots=%u words=%u layouts=%u bands=%u moves=%u", page.snapshots,
+             page.word_commits, page.layouts, view.bands_drawn, page.moves);
+  }
+#endif
   out[0] = script.time_spent_ms();
   out[1] = document.last_parse_ms();
   out[2] = document.last_layout_ms();
@@ -375,7 +383,7 @@ void Engine::go_back() {
 }
 
 void Engine::open_home() {
-  if (page.url == navigation.home()) {
+  if (page.url == navigation.home() && !page.is_error_page) {
     return;
   }
   /* The home page has several tabs. From another one it is only a step inside the page. */
@@ -395,7 +403,7 @@ void Engine::open_typed_address(const std::string &text) {
 /* A place inside the page that is open needs no new page. Returns false if the address is that of
  * another page. */
 bool Engine::open_fragment(const std::string &url) {
-  if (!script.is_running() || page.url.empty()) {
+  if (!script.is_running() || page.url.empty() || page.is_error_page) {
     return false;
   }
   JSContext *context = script.context();
@@ -432,7 +440,10 @@ static const EngineApi API = {
       engine_for_scripts().resize(width, height, banner, full_screen);
     },
     /* hide */
-    [] { engine_for_scripts().input_panel.close_on_hide(); },
+    [] {
+      engine->touch_input.stop_glide();
+      engine_for_scripts().input_panel.close_on_hide();
+    },
     /* touch */
     [](int kind, int x, int y) { engine_for_scripts().touch_input.touch(kind, x, y); },
     /* tick */

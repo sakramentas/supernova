@@ -7,6 +7,8 @@
 // Here and in the other classes that pages see, internal members begin with an underscore. Private
 // ones (#name) would fail behind a Proxy, and Vue wraps the objects of an app in proxies.
 
+import { createObjectURL, revokeObjectURL } from './object-urls.js';
+
 const decodeQueryText = text => {
   try {
     return decodeURIComponent(text.replace(/\+/g, ' '));
@@ -258,10 +260,6 @@ export class URL {
     }
   }
 
-  // Addresses for blobs do not exist here. Pages often make one without need, so it is not an error.
-  static createObjectURL() {
-    return 'blob:none';
-  }
-
-  static revokeObjectURL() {}
+  static createObjectURL = createObjectURL;
+  static revokeObjectURL = revokeObjectURL;
 }

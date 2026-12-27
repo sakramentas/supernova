@@ -162,6 +162,12 @@ static bool step_video(const Arguments &arguments) {
   return true;
 }
 
+static bool step_call(const Arguments &arguments) {
+  desktop_media_command(MEDIA_SET_HELD, arguments.numbers[0]);
+  desktop_host_run(AFTER_TOUCH_MS);
+  return true;
+}
+
 static bool step_sound(const Arguments &arguments) {
   if (!save_played_sound(arguments.text)) {
     fprintf(stderr, "cannot write %s\n", arguments.text.c_str());
@@ -193,6 +199,8 @@ static const Step STEPS[] = {
     {"hide", nullptr, 0, nullptr, "leaves the app and comes back", step_hide},
     {"shot", "screenshot", -1, "FILE.png", "writes what is on the screen into a file", step_shot},
     {"video", "film", 0, nullptr, "prints how the video stands", step_video},
+    {"call", nullptr, 1, "ON", "1: a call takes the car's sound away from the video; 0: it is over",
+     step_call},
     {"sound", nullptr, -1, "FILE.wav", "writes the sound that was played until now into a file",
      step_sound},
     {"stats", nullptr, 0, nullptr, "prints how long the engine worked on the page", step_stats},

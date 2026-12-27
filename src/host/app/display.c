@@ -17,8 +17,12 @@ static volatile int is_ready;
 
 static VideoPlace taken_video; /* the GUI thread's own */
 
+int display_pending(void) {
+  return __atomic_load_n(&is_ready, __ATOMIC_ACQUIRE);
+}
+
 int display_draw(const EngineApi *engine) {
-  if (__atomic_load_n(&is_ready, __ATOMIC_ACQUIRE)) {
+  if (display_pending()) {
     return 0;
   }
   int from = 0;

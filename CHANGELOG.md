@@ -2,9 +2,78 @@
 
 All notable changes, newest first. The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org). "Car" and "simulator" say where a version has run.
 
-## [0.7.0] – 2026-12-27
+## [Unreleased]
+
+## [0.7.4] – 2026-12-27
 
 *Simulator only.*
+
+### Fixed
+
+- **Many pages could not be scrolled in 0.7.2 and 0.7.3.** A page may keep the finger for itself, as a map does. Those versions also believed pages that say so for the whole document by habit; every browser ignores that.
+- Under a fixed bar, an open menu or a wide shadow was cut off after a few lines.
+- On a map or a game, a site app's hidden toolbar could not be brought back. A pull from the upper edge of the page does it now.
+- Workers failed in most sites: they had no timers, no console and 16 ms for an answer. They have two seconds now, and an error in one no longer ends it.
+- Texts written with several calls of `document.write` appeared in reverse order.
+
+### Added
+
+- Canvas: gradients, dashed lines, line ends, ellipses, rounded rectangles and the even-odd rule. Chart.js and ECharts draw their charts.
+
+### Changed
+
+- The log has one line about the frames in ten seconds instead of ten, so that a film does not fill it.
+- The list no longer offers the package of 0.7.1. By mistake it had been built with unfinished changes that are not in the source of that version.
+
+## [0.7.3] – 2026-12-27
+
+*Desktop and simulator only.*
+
+### Changed
+
+- The browser combines the scrolling, image and scripting changes from the engine preview with the page recovery and audio changes from 0.7.1.
+- The head unit can update the browser in place from either build. The list keeps the corrected package of 0.7.1 and the original 0.7.2 preview.
+
+### Fixed
+
+- The engine preview could open full screen without its tabs. The browser now checks the space for Home, Favorites, Media and Settings again when the tile grows.
+- The release tool can find the source of an older package that first reached the main branch together with a newer one.
+
+## [0.7.2] – engine preview
+
+*The preview ran in a car with IHU 3.2. The later change for opening a tile full screen is in 0.7.3.*
+
+### Changed
+
+- Scrolling can reuse the page under fixed and sticky controls. Compatible text and position changes reuse the layout tree.
+- The engine shares time between timers and drawing, and waits for Qt to take a pending frame.
+- The preview includes the recovery and audio changes from 0.7.1 and keeps the same app ID.
+
+### Added
+
+- Still WebP images, responsive image selection, basic Canvas 2D drawing and limited classic workers.
+- An ARM scroll benchmark and a log of display swap intervals for tests in a car.
+
+## [0.7.1] – 2026-12-27
+
+*Simulator only. The mistakes that it repairs were seen in a car.*
+
+### Fixed
+
+- **A heavy page could end the whole app, and the unit's button then left a black screen** until the car had slept. A log from a car has shown the reason: the engine stopped at 64 MB of memory, although the unit had more than 1400 MB free, and the program ended while its tile was open. The unit does not notice that; it goes on asking an app that is gone.
+  - The engine may take 256 MB now.
+  - If a page still brings the engine down, by its size or by a mistake of ours, only the engine starts anew. The app goes on answering the unit, and the page says what has happened. The same goes for the media player.
+  - The app does not end itself any more while it is on the screen, even if the unit takes long to answer.
+- **Videos were not heard; the radio went on.** The car plays one source at a time, and Supernova never asked to be that source. Now it does. When you switch the radio on or a call comes, the video pauses, and after the call it goes on. A muted video leaves the radio alone. Your site apps get this with **Update** on the Favorites tab.
+- **The tabs at the lower end of the start page were missing at first.** The unit opens the app as a tile, where there is no room for them, and nobody asked again when the tile became the full screen.
+
+### Changed
+
+- The logs of site apps have names of their own on the USB stick, such as `Supernova-F0.log`. Before, the app that was open last wrote over the others.
+
+## [0.7.0] – 2026-12-27
+
+*Ran in one car with IHU 3.2. A heavy page still left a black screen, and videos were not heard: see 0.7.1.*
 
 ### Added
 
@@ -122,5 +191,10 @@ Video:
 
 - First version: HTML, CSS and JavaScript on the head unit.
 
-[0.7.0]: https://github.com/sakramentas/supernova/commits/main
+[unreleased]: https://github.com/sakramentas/supernova/compare/v0.7.4...main
+[0.7.4]: https://github.com/sakramentas/supernova/releases/tag/v0.7.4
+[0.7.3]: docs/releases/0.7.3.md
+[0.7.2]: docs/releases/0.7.2.md
+[0.7.1]: docs/releases/0.7.1.md
+[0.7.0]: https://github.com/sakramentas/supernova/releases/tag/v0.7.0
 [0.6.0]: https://github.com/sakramentas/supernova/commits/e8a4737

@@ -50,7 +50,7 @@ void PagePainter::draw_image(uint_ptr, const Layer &layer, uint_ptr image_id,
   }
   plutovg_surface_t *surface = image->surface.get();
   ItemHash hash = hash_of(ItemKind::IMAGE);
-  hash.add(layer).add_address(surface).add((uint64_t)layer.repeat);
+  hash.add(layer).add_address(surface).add((uint64_t)layer.repeat).add((uint64_t)image->revision);
   if (!begin_item(layer.border_box, clip, hash)) {
     return;
   }
@@ -116,6 +116,9 @@ static const uint32_t AUDIO_BACKGROUND = 0xff151b28;
 // "video:NODE".
 element::ptr PagePainter::create_element(const char *tag, const string_map &attributes,
                                          const std::shared_ptr<document> &document) {
+  if (!strcmp(tag, "canvas")) {
+    return std::make_shared<el_image>(document);
+  }
   const bool is_audio = !strcmp(tag, "audio");
   if (!is_audio && strcmp(tag, "video")) {
     return nullptr; // litehtml makes its own element

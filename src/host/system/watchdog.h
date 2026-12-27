@@ -1,10 +1,12 @@
 /* SPDX-License-Identifier: MIT
  *
- * Ends the program when its GUI thread does not answer any more.
+ * Notices when the GUI thread does not answer any more.
  *
  * When a tile opens, closes or moves, the HMI asks the app and waits for its answer. An app that
- * never answers leaves the middle of the unit's screen black, and only a restart of the car helps.
- * So a program that hangs must go: that ends the waiting, and the app can be opened again.
+ * never answers leaves the middle of the unit's screen black. A program that is gone does the same,
+ * as we have seen in a car, and it can never answer again. So as long as the tile is open the
+ * program stays, whatever happens: most calls that take long do come back. A note in the log says
+ * where it hung. Only a program that nobody sees and that has been silent for very long is ended.
  */
 #pragma once
 
@@ -19,6 +21,9 @@ void watchdog_start(void);
 
 /* The GUI thread, all the time: it is alive. */
 void watchdog_beat(void);
+
+/* The GUI thread: whether the tile is on the screen or about to be moved. At first it is. */
+void watchdog_set_on_screen(int is_on_screen);
 
 /* The GUI thread: what it is about to ask of the unit, a text that stays; 0 when it is back. If it
  * never comes back, this is in the note about the trouble. Returns the step before. */

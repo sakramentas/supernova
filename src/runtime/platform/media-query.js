@@ -2,7 +2,7 @@
 //
 // matchMedia and getComputedStyle, as far as the runtime knows the answers. The engine does the
 // styles; it can be asked for the place of an element, not for its colours.
-import { viewportWidth } from '../dom/geometry.js';
+import { viewportWidth, viewportHeight } from '../dom/geometry.js';
 
 const FONT_SIZE = 16; // px
 
@@ -17,12 +17,22 @@ const widthIn = (query, pattern) => {
   return unit.endsWith('em') ? number * FONT_SIZE : +number;
 };
 
-/** Only the width counts. Without one, the answer is yes if the query asks for a dark design. */
+/** Width, aspect ratio and orientation are also used by responsive pictures. */
 const matches = query => {
   const maxWidth = widthIn(query, MAX_WIDTH);
   const minWidth = widthIn(query, MIN_WIDTH);
-  if (maxWidth === undefined && minWidth === undefined) return /dark/.test(query);
+  const ratio = /(min|max)-aspect-ratio:\s*([\d.]+)\s*\/\s*([\d.]+)/.exec(query);
+  const orientation = /orientation:\s*(landscape|portrait)/.exec(query);
+  if (maxWidth === undefined && minWidth === undefined && !ratio && !orientation) {
+    return /dark/.test(query);
+  }
   const width = viewportWidth();
+  const height = viewportHeight();
+  if (orientation && width > height !== (orientation[1] === 'landscape')) return false;
+  if (ratio) {
+    const difference = width * Number(ratio[3]) - height * Number(ratio[2]);
+    if (ratio[1] === 'max' ? difference > 0 : difference < 0) return false;
+  }
   return width <= (maxWidth ?? Infinity) && width >= (minWidth ?? 0);
 };
 

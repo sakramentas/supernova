@@ -10,8 +10,6 @@
 static const std::string VIDEO_SCHEME = "video:";
 static const std::string DATA_SCHEME = "data:";
 
-// All pictures together.
-constexpr size_t ROOM = 24 << 20;
 // One of them. A picture as large as the screen takes 2.5 MB.
 constexpr size_t MAX_PICTURE = 6 << 20;
 // Wide enough for the whole screen, so that half of it would not be.
@@ -28,6 +26,15 @@ static size_t bytes_of(const SurfacePtr &surface) {
 
 Image *ImageStore::find(const std::string &url) {
   if (url.empty()) {
+    return nullptr;
+  }
+  if (url.compare(0, 7, "canvas:") == 0) {
+    const int id = atoi(url.c_str() + 7);
+    for (auto &slot : canvases_) {
+      if (id > 0 && slot.id == id) {
+        return &slot.image;
+      }
+    }
     return nullptr;
   }
   const auto known = images_.find(url);
@@ -58,6 +65,7 @@ bool ImageStore::add(const std::string &url, const void *data, unsigned size) {
 }
 
 void ImageStore::keep(Image &image, DecodedImage decoded, size_t address_size) {
+  image.complete = true;
   image.bytes = address_size; // a "data:" address may be long
   if (decoded.surface) {
     image.width = decoded.width;

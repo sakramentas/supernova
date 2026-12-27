@@ -19,6 +19,7 @@ void test_live_playlist();
 // player_test.cpp
 void test_plays_to_the_end();
 void test_pause_and_seek();
+void test_held();
 void test_loop();
 void test_hidden();
 void test_slow_processor();

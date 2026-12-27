@@ -8,6 +8,7 @@ import { logError } from '../platform/console.js';
 import { markChanged } from '../page/changes.js';
 import { isDialogControl } from '../page/dialogs.js';
 import { page } from '../page/state.js';
+import { isPassive } from './passive-listeners.js';
 
 /** Holds the listeners of the window. The global object cannot be an EventTarget itself. */
 export const windowTarget = new EventTarget();
@@ -41,7 +42,7 @@ const runHandlerAttribute = (element, event) => {
   if (!code) return;
   runGuarded(() => {
     const answer = new Function('event', code).call(element, event);
-    if (answer === false) event.preventDefault();
+    if (answer === false && !isPassive(event.type, element)) event.preventDefault();
   });
 };
 

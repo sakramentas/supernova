@@ -53,11 +53,9 @@ const wchar_t *host_program_dir(void);
  * program serves many apps. 0 if the folder has no such name. */
 unsigned host_package_id(void);
 
-/* Copies the log to a USB stick if there is one and ends the program at once. For errors that
- * nothing can be done about. */
-void host_abort(void);
-
-/* The same without the log: ends the program whatever else is stuck. */
+/* Ends the program at once, whatever is stuck. Never while the tile is open or about to change: the
+ * unit goes on talking to a program that is gone, and its screen stays black until the car has
+ * slept (docs/architecture/head-unit.md). */
 void host_end_now(void);
 
 /* Asks the HMI to make the tile full screen. If it agrees, app_resize follows. GUI thread only. */
@@ -68,6 +66,9 @@ void host_request_full_screen(void);
 int host_thread_start(DWORD (*work)(void *), void *arg);
 int host_thread_start_with_stack(DWORD (*work)(void *), void *arg, unsigned stack);
 int host_thread_start_with_priority(DWORD (*work)(void *), void *arg, unsigned stack, int priority);
+
+/* Ends the calling thread. */
+__attribute__((noreturn)) void host_thread_end(void);
 
 /* ---- the app, for the platform. GUI thread only ---- */
 
@@ -89,6 +90,8 @@ void app_touch(int kind, int x, int y);
  * now. */
 void app_poll(int unit_is_busy);
 void app_tick(void);
+/* The engine has committed a frame that Qt can take now. */
+int app_frame_pending(void);
 
 /* The tile has left the screen. */
 void app_hide(void);

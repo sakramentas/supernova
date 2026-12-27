@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <webp/decode.h>
 
 #include "engine/render/svg.h"
 
@@ -73,10 +74,51 @@ static double claimed_pixels(const Bytes &file) {
 
 // ---- decoding ----
 
+// Decode directly into a premultiplied surface. Downscale in the decoder, before a full-sized
+// phone photo can consume the address space of the browser.
+static DecodedImage decode_webp(const uint8_t *data, unsigned size) {
+  WebPDecoderConfig config;
+  DecodedImage image;
+  if (!WebPInitDecoderConfig(&config) ||
+      WebPGetFeatures(data, size, &config.input) != VP8_STATUS_OK || config.input.has_animation ||
+      (double)config.input.width * config.input.height > MAX_PIXELS) {
+    return image;
+  }
+  int w = config.input.width;
+  int h = config.input.height;
+  while (w * h > (1 << 20) || w >= 1496) {
+    w = std::max(1, w / 2);
+    h = std::max(1, h / 2);
+    config.options.use_scaling = 1;
+  }
+  config.options.scaled_width = w;
+  config.options.scaled_height = h;
+  SurfacePtr surface(plutovg_surface_create(w, h));
+  if (!surface) {
+    return image;
+  }
+  config.output.colorspace = MODE_bgrA;
+  config.output.is_external_memory = 1;
+  auto &out = config.output.u.RGBA;
+  out.rgba = plutovg_surface_get_data(surface.get());
+  out.stride = plutovg_surface_get_stride(surface.get());
+  out.size = (size_t)out.stride * h;
+  if (WebPDecode(data, size, &config) == VP8_STATUS_OK) {
+    image.width = config.input.width;
+    image.height = config.input.height;
+    image.surface = std::move(surface);
+  }
+  WebPFreeDecBuffer(&config.output);
+  return image;
+}
+
 DecodedImage decode_image(const void *data, unsigned size) {
   DecodedImage image;
   if (!data || !size || claimed_pixels({(const unsigned char *)data, size}) > MAX_PIXELS) {
     return image;
+  }
+  if (size >= 12 && !memcmp(data, "RIFF", 4) && !memcmp((const char *)data + 8, "WEBP", 4)) {
+    return decode_webp((const uint8_t *)data, size);
   }
   image.surface.reset(plutovg_surface_load_from_image_data(data, (int)size));
   if (image.surface) {

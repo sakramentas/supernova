@@ -264,6 +264,7 @@ const readReport = values => {
     hasAudio,
     hasVideo,
     seeks,
+    held,
   ] = values;
   return {
     readyState, // 0, 1: size and length are known, 2: it can play
@@ -279,6 +280,7 @@ const readReport = values => {
     hasAudio,
     hasVideo,
     seeks, // how often a new place has been reached
+    held: !!held, // paused, because somebody else needs the loudspeakers for a while
   };
 };
 
@@ -317,6 +319,18 @@ const applyWaiting = (element, state, isWaiting) => {
   } else {
     fireAll(element, 'canplay');
     announcePlaying(element, state);
+  }
+};
+
+/** The radio has been switched on, or a call has come. Later it goes on by itself. */
+const applyHold = (element, state, { held, playing }) => {
+  if (held && !state.paused) {
+    state.paused = true;
+    fireAll(element, 'timeupdate', 'pause');
+  } else if (!held && playing && state.paused) {
+    state.paused = false;
+    fireAll(element, 'play');
+    if (state.readyState >= READY.FUTURE_DATA) announcePlaying(element, state);
   }
 };
 
@@ -359,6 +373,7 @@ export const receiveReport = values => {
     if (canPlay && couldPlay && !state.paused && report.waiting !== previous.waiting) {
       applyWaiting(element, state, report.waiting);
     }
+    if (report.held !== previous.held) applyHold(element, state, report);
     if (report.time !== previous.time) fireAll(element, 'timeupdate');
     if (report.buffered !== previous.buffered) fireAll(element, 'progress');
   }
