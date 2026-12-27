@@ -1,29 +1,60 @@
 # Releasing
 
-A release is a version in this repository and a package that cars can install. Only maintainers can publish one.
+A release is three things with one number: a tag and a page on GitHub for people who read, and a package in the store for cars. Only maintainers can publish one.
 
 A push to `main` reaches no car. Cars read `spappstore.json` on `main`, and only a new entry there offers an update. The packages themselves live on the branch `store`, so that a clone of the source stays small.
 
-## Before
+```text
+pull requests ──► "Release 0.8.0" ──► package on `store` ──► "Publish 0.8.0 for cars" ──► Release workflow
+each with a line    version, date,      built from main         the list in main            tag, page and
+in the changelog    notes                                       cars see it now             package on GitHub
+```
 
-1. All checks on `main` are green.
-2. The version is raised in `src/host/version.h`: `SUPERNOVA_VERSION` for people, and `SUPERNOVA_VERSION_CODE`, a whole number that has to grow, for the store.
-3. `CHANGELOG.md` has the version, its date, and says where it has run: simulator, or which car.
-4. All [simulator scenarios](testing.md#scenarios) pass with the package. Also try the update from the package that cars have now.
+## All the time
 
-## Make the package
+Everything comes to `main` by pull request, also from maintainers. If people will notice a change, its pull request adds a line under *Unreleased* in `CHANGELOG.md`. Then nobody has to remember later what happened.
+
+## Which number
+
+| | when | example |
+|---|---|---|
+| the last one | something was broken and works now | 0.7.0 → 0.7.1 |
+| the middle one | something new | 0.7.1 → 0.8.0 |
+| the first one | not before we trust it in cars | 1.0.0 |
+
+## 1. The release pull request
+
+Call it *Release 0.8.0*. It changes only this:
+
+1. `src/host/version.h`: `SUPERNOVA_VERSION` for people, and `SUPERNOVA_VERSION_CODE`, a whole number that has to grow, for the store.
+2. `CHANGELOG.md`: what was *Unreleased* gets the number, the date, and a line that says where the version has run: simulator, or which car. An empty *Unreleased* stays above it, and the links at the end get a new line.
+3. The notes in `docs/releases`, a file for each version ([0.7.0](../releases/0.7.0.md) is an example): the few things that matter to somebody with a car, how to update, and what is not proven. It is the upper half of the page on GitHub, so links in it need whole addresses.
+
+Before it is merged, all [simulator scenarios](testing.md#scenarios) pass with the package. Also try the update from the package that cars have now.
+
+## 2. The package
 
 ```sh
 make clean && make package        # build/supernova.zip
 ```
 
-## Publish it
+1. Copy it to the branch `store` as `packages/0x000000E3-VERSION.zip`, commit, push.
+2. In a pull request, *Publish 0.8.0 for cars*, add an entry to `spappstore.json` with address, size and SHA-256 sum of the file. Move the entry before it into `versions`, so that people can go back.
+3. Merge it, and check the list with the store's own tool, [`repo-tool.py check`](https://github.com/aaayd/SPAppstore).
 
-1. Copy the package to the branch `store` as `packages/0x000000E3-VERSION.zip`, commit, push.
-2. Add an entry to `spappstore.json` with address, size and SHA-256 sum of the file. Move the entry before it into `versions`, so that people can go back.
-3. Check the list with the store's own tool, [`repo-tool.py check`](https://github.com/aaayd/SPAppstore).
-4. Merge that change to `main`, tag the commit `v0.6.0`, and make a GitHub release with the text of the changelog.
-5. Install it from the store in a car, if you have one, and add what you saw to the changelog.
+## 3. The page on GitHub
+
+On GitHub: [Actions → Release](https://github.com/sakramentas/supernova/actions/workflows/release.yml) → *Run workflow*, and type the version. It downloads the package that cars get, compares its sum with the list, puts the notes and the changelog together, tags `main` and publishes the page. If something does not fit together, it stops and says what. Run it before the next change is merged, because it tags `main` as it is then.
+
+To see the page before, run the same here:
+
+```sh
+python3 tools/build/release.py 0.8.0 out/release        # then read out/release/notes.md
+```
+
+## 4. In a car
+
+Install it from the store in a car, if you have one, and add what you saw to the changelog.
 
 ## Never
 

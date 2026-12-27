@@ -26,8 +26,9 @@ Look for the labels [`good first issue`](https://github.com/sakramentas/supernov
 2. **Make a branch** in your fork, and keep one subject per pull request. Small ones are reviewed sooner.
 3. **Add a test** that fails without your change. [Testing](docs/contributing/testing.md) shows where it goes. If something can only be seen in a car, say so in the pull request.
 4. **Run `make format lint test`.** The same checks run on GitHub.
-5. **Open the pull request** and fill in the template. Pictures say more than words when a screen changes.
-6. **A maintainer reviews it.** We look at three things: does it work, will the next person understand it, can it harm a car or its owner. Questions in a review are questions, not a verdict.
+5. **Say it in the changelog**, under *Unreleased* in `CHANGELOG.md`, if people will notice the change.
+6. **Open the pull request** and fill in the template. Pictures say more than words when a screen changes.
+7. **A maintainer reviews it.** We look at three things: does it work, will the next person understand it, can it harm a car or its owner. Questions in a review are questions, not a verdict.
 
 Commit messages: a first line in the imperative that says what the commit does (`Keep cookies of a site app when it is updated`), then, if it is not obvious, why.
 

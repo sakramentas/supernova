@@ -8,6 +8,7 @@
 
 - [ ] `make format lint test`
 - [ ] new or changed tests
+- [ ] a line under *Unreleased* in `CHANGELOG.md`, if people will notice the change
 - [ ] looked at it in the desktop program (pictures below)
 - [ ] ran in the simulator
 - [ ] ran in a car: <!-- model, year, IHU version -->

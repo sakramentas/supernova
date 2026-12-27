@@ -2,6 +2,8 @@
 
 All notable changes, newest first. The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org). "Car" and "simulator" say where a version has run.
 
+## [Unreleased]
+
 ## [0.7.0] – 2026-12-27
 
 *Simulator only.*
@@ -122,5 +124,6 @@ Video:
 
 - First version: HTML, CSS and JavaScript on the head unit.
 
-[0.7.0]: https://github.com/sakramentas/supernova/commits/main
+[unreleased]: https://github.com/sakramentas/supernova/compare/v0.7.0...main
+[0.7.0]: https://github.com/sakramentas/supernova/releases/tag/v0.7.0
 [0.6.0]: https://github.com/sakramentas/supernova/commits/e8a4737
