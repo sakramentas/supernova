@@ -29,11 +29,15 @@ ROOT = Path(__file__).resolve().parents[3]
 SOURCE = Path(os.environ.get("SENSUS_APPS", ROOT / "deps/ayastrebov/sensus-apps/source")) / "sim"
 MEMORY_MB = 224
 
+# Parts of the names of C++ functions that may be called on any thread
+ANY_THREAD = ("IPI_", "NString", "@QVICIFResourceStat@", "@QVICIFMedia@")
+
 
 def _load(name: str, file_name: str, change: Callable[[str], str]) -> ModuleType:
     path = SOURCE / file_name
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, None))
     module.__file__ = str(path)
+    module.ANY_THREAD = ANY_THREAD
     sys.modules[name] = module
     exec(compile(change(path.read_text()), str(path), "exec"), module.__dict__)
     return module
@@ -66,11 +70,11 @@ def _change_tile(source: str) -> str:
         "spec.loader.exec_module(S)",
         'S = sys.modules["ihu_sim"]',
     )
-    # names of C++ functions that installer.py answers
+    # names of C++ functions that installer.py and sound.py answer, on any thread
     source = _replace_once(
         source,
         "if name[:1] == '?' or",
-        "if name[:1] == '?' and 'IPI_' not in name and 'NString' not in name or",
+        "if name[:1] == '?' and not any(part in name for part in ANY_THREAD) or",
     )
     source = _replace_once(source, "size = S.A, 0x40000", "size = S.A, max(stack, 0x40000)")
     # The hook of a system call is told the right address: keep it for the loop that goes on there.

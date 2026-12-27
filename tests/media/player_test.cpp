@@ -79,6 +79,33 @@ void test_pause_and_seek() {
   CHECK(host.run_until(has_ended, 3000));
 }
 
+void test_held() {
+  SimulatedHost &host = fresh_host();
+  host.open(SAMPLE);
+  host.command(MEDIA_PLAY);
+  host.run(3000);
+  host.command(MEDIA_SET_HELD, 1); // a call comes
+  int held_at = host.state().time;
+  host.run(2000);
+  CHECK_EQUAL(host.state().time, held_at);
+  CHECK_EQUAL(host.state().playing, 0);
+  CHECK_EQUAL(host.state().held, 1);
+  host.command(MEDIA_SET_HELD, 0);
+  host.run(2000);
+  CHECK_BETWEEN(host.state().time, held_at + 1500, held_at + 2100);
+  CHECK_EQUAL(host.state().held, 0);
+
+  host.command(MEDIA_SET_HELD, 1); // somebody decides otherwise in the meantime
+  host.command(MEDIA_PAUSE);
+  host.command(MEDIA_SET_HELD, 0);
+  CHECK_EQUAL(host.state().playing, 0);
+
+  host.command(MEDIA_SET_HELD, 1); // a film that stands does not begin after a call
+  CHECK_EQUAL(host.state().held, 0);
+  host.command(MEDIA_SET_HELD, 0);
+  CHECK_EQUAL(host.state().playing, 0);
+}
+
 void test_loop() {
   SimulatedHost &host = fresh_host();
   host.open(SAMPLE);

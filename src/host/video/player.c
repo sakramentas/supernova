@@ -124,7 +124,7 @@ static _Noreturn void end_thread(void) {
     video_stream_close(open_streams[i]);
     open_streams[i] = 0;
   }
-  audio_run(0);
+  audio_close();
   neon_is_on_trial = 0; /* the note stays: if it was tried just now, it is not tried again */
   fault_guard_leave();
   __atomic_store_n(&thread_runs, 0, __ATOMIC_RELEASE);
@@ -245,6 +245,23 @@ static void submit(Order *order) {
 
 /* ---- The player's thread ---- */
 
+/* The unit gives the car's sound to the radio or to a call, and gives it back. */
+static void follow_the_car(const MediaApi *player) {
+  switch (audio_news()) {
+  case AUDIO_WAS_TAKEN:
+    ihu_log(L"[video] somebody else gets the car's sound");
+    player->command(MEDIA_SET_HELD, 1);
+    audio_accept_loss(); /* only now: it would ask for the sound again if it still played */
+    break;
+  case AUDIO_WAS_RETURNED:
+    ihu_log(L"[video] the car's sound is back");
+    player->command(MEDIA_SET_HELD, 0);
+    break;
+  case AUDIO_NO_NEWS:
+    break;
+  }
+}
+
 static FirstTry try_neon(void) {
   FirstTry neon = first_try_begin(NEON_NOTE);
   if (neon != TRY_IS_FIRST) {
@@ -270,6 +287,9 @@ static void carry_out_orders(const MediaApi *player, int *knows_visible) {
       *knows_visible = -1;
     } else {
       player->command(order->command, order->value);
+      if (order->command == MEDIA_CLOSE) {
+        audio_close();
+      }
     }
     order_free(order);
   }
@@ -308,6 +328,7 @@ static DWORD run_player(void *unused) {
   DWORD logged_at = GetTickCount();
   for (;;) {
     carry_out_orders(player, &knows_visible);
+    follow_the_car(player);
     if (is_visible != knows_visible) {
       knows_visible = is_visible;
       player->command(MEDIA_SET_VISIBLE, knows_visible);

@@ -44,6 +44,7 @@ private:
   void play();
   void set_visible(bool visible);
   void seek(int64_t time_us);
+  void set_held(bool held);
   void restart_at(int64_t time_us);
 
   // Reading

@@ -178,6 +178,20 @@ Writing to a drive can take a tenth of a second, and much longer when somebody e
 
 ## The loudspeaker
 
+**The car plays one source at a time.** The radio, a phone and every app share the loudspeakers like people who share one microphone: whoever wants to be heard has to ask for it. Windows CE lets a program play without asking, and reports no error, but nobody hears it, and the radio goes on (**car**: 0.7.0).
+
+`audio/car_sound.c` does the asking, through the class `QVICIFResourceStat` of `QtVictoriaIF.dll`:
+
+1. The manifest says that we are a player of music: `AudioOutputPriority = 0`. The unit gives its sound only to such an app.
+2. Before the first sound we ask for the "entertainment" sound, the one of the radio. The answer comes through a listener, an object that the unit calls. If it is a no, we ask for the "infotainment" sound, which is meant for short messages over the radio.
+3. `QVICIFMedia` tells which device of Windows CE belongs to what we got.
+4. The unit may take its sound back at any time: somebody switches the radio on, or a call comes. Then the film pauses (`MEDIA_SET_HELD` in `media_api.h`), and the page sees it as a pause. When the sound comes back, the film goes on by itself, unless somebody has paused it in the meantime.
+5. Three seconds after the film was closed the unit gets its sound back.
+
+A film whose volume is 0 asks for nothing, so an ornament on a page does not switch the radio off. If the unit gives us nothing, the film runs without being heard. The lines `[sound]` in the log tell each step.
+
+The names of these functions and the meaning of the answers were learnt from aaayd's [Android Auto+](https://github.com/aaayd/SensusAndroidAutoPlus), where they are in use. The code here is written anew. **Not yet in a car**: whether the unit says yes to us, since we are an app of the category "other" and not "media".
+
 `audio/loudspeaker.c` plays through `waveOut` in blocks. What has been heard so far is the clock for the pictures of a video (`audio.h`). If there is no loudspeaker, or a block does not end within three seconds, the clock goes on without sound, so that the video does not stand still. After five seconds of pause the loudspeaker is given back, because other programs may want it.
 
 ## The crash guard

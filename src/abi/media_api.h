@@ -96,6 +96,7 @@ typedef struct MediaState {
   int buffered;
   int has_audio, has_video;
   int seeks;      /* how many have been carried out */
+  int held;       /* stands because of MEDIA_SET_HELD, and will go on by itself */
   int dropped;    /* pictures that came too late to be shown */
   int skip_level; /* how much the decoder leaves out to keep up: 0 nothing .. 3 */
 } MediaState;
@@ -108,6 +109,8 @@ enum {
   MEDIA_SET_VISIBLE, /* value 0: nobody sees the pictures */
   MEDIA_CLOSE,
   MEDIA_SET_LOOP,
+  MEDIA_SET_HELD, /* value 1: pauses, because somebody else has the loudspeakers, such as a call.
+                     value 0: goes on, unless it has got another order since then */
 };
 
 /* What the player offers to the host. */

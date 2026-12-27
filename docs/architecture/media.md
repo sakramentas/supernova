@@ -48,6 +48,7 @@ This has consequences:
 - When the sound stops, because the network is slow or the video is paused, the pictures stop with it and never drift away from it.
 - A video without sound runs on a silent clock of the host, 48,000 samples per second.
 - When the sound of a video is shorter than its pictures, the player adds silence. Otherwise the clock would stand still and the video would never end.
+- When the radio or a call takes the loudspeakers, the film has to pause (`MEDIA_SET_HELD`). How the car's sound is shared: [the loudspeaker](head-unit.md#the-loudspeaker).
 - Before pictures can be shown, the first sound has to be decoded: it says how many samples there are in a second.
 
 ## From the file to the screen

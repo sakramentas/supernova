@@ -85,6 +85,7 @@ class Scenario:
     states: tuple[tuple[float, int], ...] = ()
     ends_with: int = 0  # the program's exit code
     log_has: tuple[str, ...] = ()  # in what the simulator and the program say
+    log_has_not: tuple[str, ...] = ()
     files: tuple[str, ...] = ()  # on the drives
     no_files: tuple[str, ...] = ()
     texts: dict[str, str] = field(default_factory=dict)  # a file on the drives, what is in it
@@ -151,6 +152,13 @@ def large_page(unit: Unit) -> None:
     unit.write_storage({"quick-access": [tile]})
 
 
+def muted_film(unit: Unit) -> None:
+    (unit.app(0xE4) / "app/web/demos/muted.html").write_text(
+        "<!DOCTYPE html><title>Muted</title><h1>A film without sound</h1>"
+        "<video src=sample.mp4 muted controls loop width=640></video>"
+    )
+
+
 FIRST_TILE = (110, 690)
 SAVE_BUTTON = (384, 492)
 FAVORITES_TAB = (295, 872)
@@ -158,6 +166,7 @@ MENU_OF_FIRST_APP = (706, 232)
 FIRST_ACTION = (204, 315)
 HOME_BUTTON = (125, 87)
 RELOAD_BUTTON = (659, 87)
+MUTED_FILM = (338, 362)
 HIDE_BUTTON = (717, 87)
 MENU_BUTTON = (651, 87)  # in a site app
 ZOOM_IN = (680, 728)
@@ -206,7 +215,39 @@ SCENARIOS = {
         site="app://local/demos/sample.mp4",
         seconds=13,
         environment={"DRIVE_AT": "9:1"},
-        log_has=(r"video h264 640 x 360", r"audio aac", r"sound begins", r"the car drives"),
+        log_has=(
+            r"video h264 640 x 360",
+            r"audio aac",
+            r"the app is heard",
+            r"sound begins",
+            r"the car drives",
+        ),
+    ),
+    "radio": Scenario(
+        "a call takes the car's sound: the film pauses, and goes on after it",
+        site="app://local/demos/sample.mp4",
+        seconds=17,
+        environment={"CAR_SOUND_AT": "8:0,12:1"},
+        log_has=(
+            r"(?s)takes its sound away.*sound is closed.*gives its sound back.*the app is heard",
+            r"(?s)somebody else gets the car's sound.*the car's sound is back.* playing 1",
+        ),
+    ),
+    "sound-refused": Scenario(
+        "the unit does not give its sound: the film runs all the same",
+        site="app://local/demos/sample.mp4",
+        seconds=13,
+        environment={"CAR_SOUND": "refuse"},
+        log_has=(r"it is ours: 0", r"NOT heard", r"\[video\] [1-9][0-9.]* of 20 s.* playing 1"),
+    ),
+    "silent-film": Scenario(
+        "a page with a muted film: the radio is left alone",
+        site="app://local/demos/muted.html",
+        seconds=15,
+        taps=[(6, *MUTED_FILM)],
+        prepare=muted_film,
+        log_has=(r"\[video\] [1-9][0-9.]* of 20 s.* playing 1",),
+        log_has_not=(r"asks for the",),
     ),
     "install": Scenario(
         "makes an app of a site; the unit's installer does its work",
@@ -361,6 +402,7 @@ def problems(scenario: Scenario, unit: Unit, code: int) -> list[str]:
     found += [
         f"not in the log: {text}" for text in scenario.log_has if not re.search(text, unit.log)
     ]
+    found += [f"in the log: {text}" for text in scenario.log_has_not if re.search(text, unit.log)]
     found += [f"missing: {file}" for file in scenario.files if not (unit.drives / file).exists()]
     found += [f"left behind: {file}" for file in scenario.no_files if (unit.drives / file).exists()]
     for file, text in scenario.texts.items():

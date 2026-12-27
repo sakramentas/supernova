@@ -10,6 +10,7 @@ All notable changes, newest first. The format follows [Keep a Changelog](https:/
   - The engine may take 256 MB now.
   - If a page still brings the engine down, by its size or by a mistake of ours, only the engine starts anew. The app goes on answering the unit, and the page says what has happened. The same goes for the media player.
   - The app does not end itself any more while it is on the screen, even if the unit takes long to answer.
+- **Videos were not heard; the radio went on.** The car plays one source at a time, and Supernova never asked to be that source. Now it does. When you switch the radio on or a call comes, the video pauses, and after the call it goes on. A muted video leaves the radio alone. Your site apps get this with **Update** on the Favorites tab.
 
 ### Changed
 

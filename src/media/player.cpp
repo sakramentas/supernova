@@ -141,9 +141,11 @@ void Player::play() {
 void Player::command(int command, int value) {
   switch (command) {
   case MEDIA_PLAY:
+    state_.held = 0;
     play();
     break;
   case MEDIA_PAUSE:
+    state_.held = 0;
     play_wanted_ = false;
     clock_.run(false);
     break;
@@ -160,6 +162,9 @@ void Player::command(int command, int value) {
   case MEDIA_SET_LOOP:
     loop_ = value;
     break;
+  case MEDIA_SET_HELD:
+    set_held(value);
+    break;
   case MEDIA_CLOSE:
     close_media();
     frames_.begin_video();
@@ -169,6 +174,17 @@ void Player::command(int command, int value) {
     break;
   }
   state_.playing = play_wanted_;
+}
+
+void Player::set_held(bool held) {
+  if (held && play_wanted_) {
+    state_.held = 1;
+    play_wanted_ = false;
+    clock_.run(false);
+  } else if (!held && state_.held) {
+    state_.held = 0;
+    play();
+  }
 }
 
 void Player::set_visible(bool visible) {

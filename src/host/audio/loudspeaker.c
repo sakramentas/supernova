@@ -10,8 +10,6 @@
 
 enum { WAVE_FORMAT_PCM = 1, WHDR_DONE = 1, WHDR_PREPARED = 2 };
 
-#define WAVE_MAPPER 0xFFFFFFFFu /* any device */
-
 typedef struct WaveHeader {
   short *data;
   DWORD bytes;
@@ -77,7 +75,7 @@ static int load_functions(void) {
   return loaded;
 }
 
-int loudspeaker_open(int rate) {
+int loudspeaker_open(int rate, unsigned device_number) {
   if (!load_functions()) {
     return 0;
   }
@@ -89,8 +87,8 @@ int loudspeaker_open(int rate) {
       .bytes_per_sample = BYTES_PER_SAMPLE,
       .bits = 16,
   };
-  int error = wave.open(&device, WAVE_MAPPER, &format, 0, 0, 0);
-  ihu_log(L"[sound] open, %d a second: %d", rate, error);
+  int error = wave.open(&device, device_number, &format, 0, 0, 0);
+  ihu_log(L"[sound] open, device %d, %d a second: %d", device_number, rate, error);
   if (error) {
     device = 0;
     return 0;

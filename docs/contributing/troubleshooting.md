@@ -135,6 +135,19 @@ The page that saves a site shows an error, a detail and the number of the app. T
 A new app gets another chance after 12, 13 and 14: Supernova puts the files in their place by itself, and the unit
 finds the app when it starts the next time.
 
+## A video without sound
+
+The lines `[sound]` in the log tell how far it came:
+
+| In the log | Meaning |
+|---|---|
+| `our priority is 0 (0: media)` | The unit sees us as a player of music. With any other number it was installed from an older package: remove the app and install it again |
+| `accepted: 1, it is ours: 1` | The car's sound is ours |
+| `it is ours: 0`, twice | The unit has said no to both kinds of sound. Somebody else keeps it, such as a call |
+| `no ?Request…` | This unit lacks a function |
+| `open, device 5, 44100 a second: 0` | The loudspeaker is open. Another number at the end is an error of `waveOutOpen` |
+| `a block does not end` | The loudspeaker does not play what it gets |
+
 ## The log files
 
 Put a USB stick into the car and leave Supernova open for about ten seconds. It copies its logs to the stick and

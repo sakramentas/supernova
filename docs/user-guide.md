@@ -53,6 +53,8 @@ On the **Media** tab:
 
 The picture shows only while the car is parked. When you drive off, the sound goes on.
 
+A video takes the car's sound from the radio when it starts. If you switch the radio on, or a call comes, the video pauses. After the call it goes on by itself.
+
 The car lets connections out only over **https on port 443**. Many IPTV lists use other ports; their channels do not open in the car.
 
 ## Settings

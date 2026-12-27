@@ -31,6 +31,7 @@ The screen has 748 × 856 pixels. `0,0` is at the top left, and the toolbar take
 | `hide` | leaves the app and comes back |
 | `shot:FILE.png` | writes what is on the screen into a file. Also: `screenshot` |
 | `video` | prints how the video stands. Also: `film` |
+| `call:1`, `call:0` | a call takes the loudspeakers away from the video, and is over |
 | `sound:FILE.wav` | writes the sound that was played until now into a file |
 | `stats` | prints how long the engine worked on the page |
 
