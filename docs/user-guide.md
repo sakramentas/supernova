@@ -69,7 +69,7 @@ The car lets connections out only over **https on port 443**. Many IPTV lists us
 | YouTube | its player needs parts of a browser that Supernova does not have yet |
 | Netflix and other protected films | the key is given only to licensed devices (DRM), and Supernova does not get around that |
 | Captchas, embedded maps, pages inside pages | `iframe` shows only a card with the address. For Google's captcha, Supernova offers another search |
-| Games and drawings on `canvas`, WebGL | not there yet |
+| WebGL and advanced Canvas APIs | Basic 2D shapes, text and image drawing work within a shared image budget. Some map sites require more. |
 | Live updates over a permanent connection (`WebSocket`) | not there yet; reload the page to see news |
 | Sending files, tabs, downloads | not there yet |
 | Videos in H.265 or AV1, or larger than 1280 × 736 | the processor is too slow for them |

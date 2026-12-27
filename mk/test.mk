@@ -1,8 +1,11 @@
 # Tests. Everything here runs on this computer; docs/contributing/testing.md says what each part covers.
 
-.PHONY: test test-runtime test-pages test-host test-media
+.PHONY: test test-runtime test-pages test-host test-media test-release
 
-test: test-runtime test-pages test-host test-media ## Run every automated test
+test: test-runtime test-pages test-host test-media test-release ## Run every automated test
+
+test-release: ## The release history, in a temporary repository
+	python3 -m unittest discover -s tests/build
 
 test-runtime: desktop ## The engine and the runtime, through the desktop program
 	node --test 'tests/runtime/*.test.mjs'

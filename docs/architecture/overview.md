@@ -60,7 +60,7 @@ What happens between a tap on *Go* and the picture:
 7. **Paint.** The page is painted in bands of 32 lines. Each band has a checksum of what is in it; only bands whose checksum changed are painted again. That is why scrolling is cheap.
 8. **Screen.** The host copies the lines that changed to the window.
 
-After that the page lives: timers, touches and answers from the network come in, scripts change the tree, and steps 6 to 8 repeat.
+Timers, touches and network responses drive further updates. Simple word edits and movements reuse layout objects. Canvas drawing updates a native surface. [Rendering](rendering.md) explains when a fresh snapshot is needed.
 
 ## Who comes first
 
@@ -84,5 +84,7 @@ The app is a guest in the car. The protections are described in [SECURITY.md](..
 | Window, full screen | 748 × 856 pixels, 65,536 colours |
 | Open tile | 748 × 576, of which the upper 179 lines belong to the unit |
 | Toolbar | 64 lines, of which 4 are the loading line |
-| Memory of a page's JavaScript | at most 32 MB |
+| Main JavaScript runtime | 32 MiB limit |
+| Classic workers | up to two independent runtimes, each limited to 6 MiB |
+| Decoded images and canvas surfaces | 24 MiB shared target, of which up to 8 MiB for canvas pixels |
 | Package | about 6 MB, 14 MB unpacked |

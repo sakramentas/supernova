@@ -17,6 +17,7 @@ import { EventSource, WebSocket } from '../net/web-socket.js';
 import { XMLHttpRequest } from '../net/xml-http-request.js';
 import { crypto } from '../platform/crypto.js';
 import { getComputedStyle, matchMedia } from '../platform/media-query.js';
+import { Worker } from '../platform/worker.js';
 import { MessageChannel } from '../platform/message-channel.js';
 import { navigator, screen } from '../platform/navigator.js';
 import { performance } from '../platform/performance.js';
@@ -61,6 +62,7 @@ const webClasses = {
   URL,
   URLSearchParams,
   WebSocket,
+  Worker,
   XMLHttpRequest,
 };
 

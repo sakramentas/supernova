@@ -4,6 +4,35 @@ All notable changes, newest first. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.7.3] – 2026-12-27
+
+*Desktop and simulator only.*
+
+### Changed
+
+- The browser combines the scrolling, image and scripting changes from the engine preview with the page recovery and audio changes from 0.7.1.
+- The head unit can update the browser in place from either build. The list keeps the corrected package of 0.7.1 and the original 0.7.2 preview.
+
+### Fixed
+
+- The engine preview could open full screen without its tabs. The browser now checks the space for Home, Favorites, Media and Settings again when the tile grows.
+- The release tool can find the source of an older package that first reached the main branch together with a newer one.
+
+## [0.7.2] – engine preview
+
+*The preview ran in a car with IHU 3.2. The later change for opening a tile full screen is in 0.7.3.*
+
+### Changed
+
+- Scrolling can reuse the page under fixed and sticky controls. Compatible text and position changes reuse the layout tree.
+- The engine shares time between timers and drawing, and waits for Qt to take a pending frame.
+- The preview includes the recovery and audio changes from 0.7.1 and keeps the same app ID.
+
+### Added
+
+- Still WebP images, responsive image selection, basic Canvas 2D drawing and limited classic workers.
+- An ARM scroll benchmark and a log of display swap intervals for tests in a car.
+
 ## [0.7.1] – 2026-12-27
 
 *Simulator only. The mistakes that it repairs were seen in a car.*
@@ -141,7 +170,9 @@ Video:
 
 - First version: HTML, CSS and JavaScript on the head unit.
 
-[unreleased]: https://github.com/sakramentas/supernova/compare/v0.7.1...main
+[unreleased]: https://github.com/sakramentas/supernova/compare/v0.7.3...main
+[0.7.3]: docs/releases/0.7.3.md
+[0.7.2]: docs/releases/0.7.2.md
 [0.7.1]: https://github.com/sakramentas/supernova/releases/tag/v0.7.1
 [0.7.0]: https://github.com/sakramentas/supernova/releases/tag/v0.7.0
 [0.6.0]: https://github.com/sakramentas/supernova/commits/e8a4737

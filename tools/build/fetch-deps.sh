@@ -34,10 +34,16 @@ check() {
 
 echo "Libraries"
 clone quickjs-ng/quickjs f7a7f0748a4a9fa05e6efc3a2c9e5c6eaefaba7a
+clone webmproject/libwebp 4fa21912338357f89e4fd51cf2368325b59e9bd9
 clone sammycage/plutovg e37550c3e921957a62b369d9315897c5695ab050
 clone litehtml/litehtml db025887874b99c1d39570341af9e3308285c3e3
 if git -C deps/litehtml/litehtml diff --quiet; then
   git -C deps/litehtml/litehtml apply "$root/third_party/patches/litehtml.patch"
+fi
+
+# Also works on a checkout that already has the 0.7 layout patches.
+if ! git -C deps/litehtml/litehtml apply --reverse --check "$root/third_party/patches/layers.patch" 2>/dev/null; then
+  git -C deps/litehtml/litehtml apply "$root/third_party/patches/layers.patch"
 fi
 
 echo "Head unit: Windows CE and Qt declarations, BearSSL, simulator"

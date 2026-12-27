@@ -52,7 +52,7 @@ private:
   void set_visible(bool visible);
   void update_touch_area();
 
-  void show_due_video_picture();
+  void present_if_ready();
   void show_next_picture();
   void request_update();
   void check_settling_unit();
@@ -72,4 +72,8 @@ private:
   int blank_beats_ = 0;    // the window is shown, but nothing has been drawn yet
   int waiting_beats_ = 0;  // since a new picture was handed to Qt that is not on the screen yet
   unsigned frames_ = 0;
+  unsigned swapped_at_ = 0;
+  unsigned sample_start_ = 0;
+  unsigned sample_frames_ = 0;
+  unsigned worst_gap_ = 0;
 };

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 //
 // The members of `document` that linkedom does not have.
+import { DOMParser } from 'linkedom';
+/* global require */
 import { native } from '../native.js';
 import { isBuiltInUrl } from '../net/addresses.js';
 import { locationProperty } from '../page/navigation.js';
@@ -20,6 +22,63 @@ const write = html => {
 
 export const installDocumentMembers = () => {
   const document = page.document;
+  // An inert document for template parsing. It never enters the page loader or runs scripts.
+  const implementation = {
+    createHTMLDocument(title) {
+      const result = new DOMParser().parseFromString(
+        '<!doctype html><html><head></head><body></body></html>',
+        'text/html',
+      );
+      if (title !== undefined) {
+        const node = result.createElement('title');
+        node.textContent = String(title);
+        result.head.appendChild(node);
+      }
+      return result;
+    },
+  };
+  // esbuild bundles this CommonJS module but initializes its parser only on first use.
+  const xpath = () => require('xpath');
+  Object.defineProperty(globalThis, 'XPathResult', {
+    configurable: true,
+    get() {
+      const value = xpath().XPathResult;
+      Object.defineProperty(globalThis, 'XPathResult', {
+        value,
+        configurable: true,
+        writable: true,
+      });
+      return value;
+    },
+  });
+  const createExpression = (source, resolver) => {
+    const ns = typeof resolver === 'function' ? { lookupNamespaceURI: resolver } : resolver;
+    const expression = xpath().createExpression(source, ns);
+    // linkedom gives HTML elements the XHTML namespace. Unprefixed HTML tests match these too.
+    expression.context.isHtml = true;
+    return expression;
+  };
+  defineMembers(globalThis.Document.prototype, {
+    implementation,
+    get styleSheets() {
+      const sheets = [];
+      for (const owner of this.querySelectorAll('style,link[rel="stylesheet"]')) {
+        if (!owner.sheet) continue;
+        const sheet = owner.sheet;
+        sheet.ownerNode = owner;
+        sheets.push(sheet);
+      }
+      sheets.item = index => sheets[index] || null;
+      return sheets;
+    },
+    createExpression,
+    createNSResolver(node) {
+      return xpath().createNSResolver(node);
+    },
+    evaluate(expression, context, resolver = null, type = 0, result = null) {
+      return createExpression(expression, resolver).evaluate(context, type, result);
+    },
+  });
   defineMembers(document, {
     get currentScript() {
       return currentScript();

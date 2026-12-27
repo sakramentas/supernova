@@ -63,7 +63,8 @@ void DocumentUpdater::update() {
   if (page_.has_new_html) {
     lay_out_new_document();
     request_images();
-  } else if (view_.layout_is_incomplete() && !page_.layout_is_hopeless) {
+  } else if ((page_.needs_reflow || view_.layout_is_incomplete()) && !page_.layout_is_hopeless) {
+    last_parse_ms_ = 0;
     lay_out();
   }
   is_updating_ = false;
@@ -76,6 +77,7 @@ void DocumentUpdater::set_html(const char *html, size_t size) {
 
 void DocumentUpdater::lay_out_new_document() {
   const unsigned started_at = host_.ticks();
+  ++page_.snapshots;
   view_.set_html(page_.new_html.data(), (unsigned)page_.new_html.size());
   page_.has_new_html = false;
   page_.new_html.clear();
@@ -85,6 +87,8 @@ void DocumentUpdater::lay_out_new_document() {
 
 void DocumentUpdater::lay_out() {
   const unsigned started_at = host_.ticks();
+  page_.needs_reflow = false;
+  ++page_.layouts;
   view_.layout();
   const float max_scroll_top = view_.document_height() - (float)view_.height;
   const float old_scroll_top = page_.scroll_top_to_restore * view_.zoom();
@@ -121,10 +125,9 @@ void DocumentUpdater::request_images() {
 }
 
 void DocumentUpdater::set_image(const char *url, const void *data, size_t size) {
-  view_.set_image(url, data, (unsigned)size);
-  /* Its size may move everything else. A new document is laid out anyway. */
-  if (!page_.has_new_html && !view_.layout_is_incomplete()) {
-    view_.layout();
-    presenter_.request_repaint();
+  // One layout barrier for the whole group of completed resources. A synchronous geometry
+  // query also crosses this barrier, even inside an image load handler.
+  if (view_.set_image(url, data, (unsigned)size)) {
+    page_.needs_reflow = true;
   }
 }

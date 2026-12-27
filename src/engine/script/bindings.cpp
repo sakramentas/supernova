@@ -18,6 +18,7 @@
 #include "engine/script/modules.h"
 #include "engine/script/script_context.h"
 #include "engine/site_app_icons.h"
+#include "engine/text.h"
 
 namespace {
 
@@ -72,6 +73,60 @@ JSValue take_host_string(JSContext *context, char *text) {
 
 /* ---- the document and its picture ---- */
 
+NATIVE_FUNCTION(move_boxes) {
+  Engine &engine = engine_of(context);
+  int64_t count = 0;
+  if (engine.page.has_new_html || JS_GetLength(context, arguments[0], &count) < 0 || count < 5 ||
+      count > 640 || count % 5) {
+    return JS_FALSE;
+  }
+  std::vector<View::Movement> moves;
+  for (uint32_t i = 0; i < count; i += 5) {
+    const JsValue id(context, JS_GetPropertyUint32(context, arguments[0], i));
+    float px[4];
+    for (uint32_t j = 0; j < 4; j++) {
+      const JsValue value(context, JS_GetPropertyUint32(context, arguments[0], i + 1 + j));
+      double number;
+      if (JS_ToFloat64(context, &number, value.get()) || !std::isfinite(number) ||
+          fabs(number) > 65536) {
+        return JS_FALSE;
+      }
+      px[j] = (float)number;
+    }
+    moves.push_back({id.to_int(), px[0], px[1], px[2], px[3]});
+  }
+  if (!engine.view.move_boxes(moves)) {
+    return JS_FALSE;
+  }
+  engine.page.needs_reflow = true;
+  ++engine.page.moves;
+  return JS_TRUE;
+}
+
+NATIVE_FUNCTION(patch_words) {
+  Engine &engine = engine_of(context);
+  int64_t count = 0;
+  if (engine.page.has_new_html || JS_GetLength(context, arguments[0], &count) < 0 || count < 2 ||
+      count > 256 || (count % 2)) {
+    return JS_FALSE;
+  }
+  std::vector<std::pair<int, std::string>> words;
+  for (uint32_t i = 0; i < count; i += 2) {
+    const JsValue id(context, JS_GetPropertyUint32(context, arguments[0], i));
+    const JsValue value(context, JS_GetPropertyUint32(context, arguments[0], i + 1));
+    const JsString word(context, value.get());
+    words.emplace_back(id.to_int(), std::string(word.c_str(), word.size()));
+  }
+  const auto change = engine.view.replace_words(words);
+  if (change == View::Change::Snapshot) {
+    return JS_FALSE;
+  }
+  engine.page.needs_reflow |= change == View::Change::Layout;
+  engine.presenter.request_repaint();
+  ++engine.page.word_commits;
+  return JS_TRUE;
+}
+
 NATIVE_FUNCTION(set_document) {
   const JsString html(context, arguments[0]);
   engine_of(context).document.set_html(html.c_str(), html.size());
@@ -111,6 +166,12 @@ NATIVE_FUNCTION(show_style_sheets) {
 NATIVE_FUNCTION(lower_css) {
   const JsString css(context, arguments[0]);
   return new_string(context, modern(css.c_str(), css.size()));
+}
+
+NATIVE_FUNCTION(image_info) {
+  const JsString url(context, arguments[0]);
+  const Image *image = engine_of(context).view.completed_image(url.c_str());
+  return image ? new_number_array(context, {(float)image->width, (float)image->height}) : JS_NULL;
 }
 
 NATIVE_FUNCTION(set_image) {
@@ -335,6 +396,80 @@ NATIVE_FUNCTION(site_apps) {
 
 /* ---- scripts ---- */
 
+NATIVE_FUNCTION(measure_text) {
+  const JsString text(context, arguments[0]);
+  Font font = {};
+  font.face = to_int(context, arguments[2]) ? FONT_SEMIBOLD : FONT_REGULAR;
+  font.size = (float)to_int(context, arguments[1]);
+  if (!(font.size > 0 && font.size <= 256) || text.size() > 4096) {
+    return JS_NULL;
+  }
+  font_measure(font);
+  return new_number_array(context, {text_width(font, text.c_str()), font.ascent, font.descent});
+}
+
+NATIVE_FUNCTION(canvas) {
+  const int id = to_int(context, arguments[0]);
+  const JsString op(context, arguments[1]);
+  const JsString color(context, arguments[3]);
+  int64_t count = 0;
+  const JsString source(context, arguments[7]);
+  float values[8] = {};
+  if (id < 1 || JS_GetLength(context, arguments[2], &count) < 0 || count < 0 || count > 8) {
+    return JS_FALSE;
+  }
+  for (int i = 0; i < count; ++i) {
+    const JsValue value(context, JS_GetPropertyUint32(context, arguments[2], i));
+    double number;
+    if (JS_ToFloat64(context, &number, value.get()) || !std::isfinite(number) ||
+        fabs(number) > 16384) {
+      return JS_FALSE;
+    }
+    values[i] = (float)number;
+  }
+  double opacity, width;
+  if (JS_ToFloat64(context, &opacity, arguments[5]) ||
+      JS_ToFloat64(context, &width, arguments[6]) ||
+      !(opacity >= 0 && opacity <= 1 && width > 0 && width <= 1024)) {
+    return JS_FALSE;
+  }
+  const Bytes bytes(context, arguments[4]);
+  auto &engine = engine_of(context);
+  const auto result = engine.view.canvas(id, op.c_str(), values, color.c_str(), (float)opacity,
+                                         (float)width, bytes.data, bytes.size, source.c_str());
+  if (result == CanvasResult::Changed) {
+    engine.presenter.request_repaint();
+  }
+  return JS_NewBool(context, result != CanvasResult::Error);
+}
+
+NATIVE_FUNCTION(worker_turn) {
+  auto &engine = engine_of(context);
+  const int id = to_int(context, arguments[0]);
+  if (id <= 0) {
+    return JS_NULL;
+  }
+  const bool start = JS_IsString(arguments[2]);
+  for (ScriptWorker &worker : engine.script.workers) {
+    if (worker.id != (start ? 0 : id)) {
+      continue;
+    }
+    if (JS_IsNull(arguments[1])) {
+      worker.close();
+      return JS_UNDEFINED;
+    }
+    if (start) {
+      if (!JS_IsString(arguments[1])) {
+        return JS_NULL;
+      }
+      const JsString init(context, arguments[2]);
+      return worker.step(context, engine, id, arguments[1], init.c_str(), init.size());
+    }
+    return worker.step(context, engine, id, arguments[1], nullptr, 0);
+  }
+  return JS_NULL;
+}
+
 NATIVE_FUNCTION(eval_script) {
   const JsString source(context, arguments[0]);
   const JsString name(context, arguments[1]);
@@ -399,6 +534,8 @@ const NativeFunction NATIVE_FUNCTIONS[] = {
 
     /* setDocument(html): the whole document as it is now; the answer to the hook renderDocument */
     {"setDocument", set_document, 1},
+    {"patchWords", patch_words, 1},
+    {"moveBoxes", move_boxes, 1},
     /* addStyleSheet(css) → number: keeps a style sheet outside of the scripts' memory */
     {"addStyleSheet", add_style_sheet, 1},
     /* dropStyleSheet(number): it is not needed any more */
@@ -408,6 +545,9 @@ const NativeFunction NATIVE_FUNCTIONS[] = {
     /* lowerCss(css) → css: rewrites modern CSS into what the layout library understands */
     {"lowerCss", lower_css, 1},
     /* setImage(url, bytes): the answer to the hook imageWanted; no bytes: there is no such image */
+    {"imageInfo", image_info, 1},
+    {"canvas", canvas, 8},
+    {"measureText", measure_text, 3},
     {"setImage", set_image, 2},
     /* elementBox(node) → [x, y, width, height] in the viewport, or null if it is not shown. Lays
      * the page out first if it has changed */
@@ -475,6 +615,11 @@ const NativeFunction NATIVE_FUNCTIONS[] = {
     /* evalScript(source, name, isModule) → false if it threw. The page's scripts run through this
      * one by one, so that an error in one does not end the others */
     {"evalScript", eval_script, 3},
+    /* workerTurn(id, source or message or null to close, optional bootstrap) → messages or null on
+     * failure
+     */
+    {"workerTurn", worker_turn, 3},
+    {"copyMessage", copy_worker_message, 2},
     /* finishImport(base, name, token): the answer to the hook importModule, as soon as the module
      * can be loaded */
     {"finishImport", finish_import, 3},

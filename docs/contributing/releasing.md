@@ -47,6 +47,8 @@ make clean && make package        # build/supernova.zip
 
 On GitHub: [Actions → Release](https://github.com/sakramentas/supernova/actions/workflows/release.yml) → *Run workflow*, and type the version. It downloads the package that cars get, compares its sum with the list, puts the notes and the changelog together, tags the commit that offered the version to cars and publishes the page. If something does not fit together, it stops and says what. It does not matter if `main` has moved on in the meantime.
 
+When one pull request brings several versions to the store, use a merge commit to keep the source history. The release tool looks up the exact package by its checksum. If it first arrived on the main branch under `versions`, the tool looks through that commit's ancestors for the matching app, package and version header. It stops if the matching source is missing.
+
 To see the page before, run the same here:
 
 ```sh

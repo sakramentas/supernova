@@ -26,9 +26,11 @@ enum {
   FRAME_MS = 5, // between two turns of the engine
 };
 
-struct Answer {
+struct Request {
   int id;
-  CurlAnswer content;
+  string method, url, headers, body;
+  bool has_body;
+  int options;
 };
 
 struct Navigation {
@@ -44,7 +46,7 @@ static std::vector<unsigned short> screen(SCREEN_WIDTH *SCREEN_HEIGHT);
 static bool full_screen = true;
 static bool size_changed = false;
 
-static std::deque<Answer> answers; // for the engine, which gets them in its next turn
+static std::deque<Request> requests;
 static Navigation next_page;
 static bool person_says_parked = false;
 
@@ -71,7 +73,9 @@ static const char *user_agent(int options) {
 
 static void fetch(int id, const char *method, const char *url, const char *headers,
                   const void *body, unsigned size, int options) {
-  answers.push_back({id, curl_fetch(method, url, user_agent(options), headers, body, size)});
+  // Run curl only after returning from JS. A slow server must not spend a script's time budget.
+  requests.push_back({id, method, url, headers ? headers : "",
+                      body ? string((const char *)body, size) : "", body != nullptr, options});
 }
 
 static void navigate(const char *url, int serial, int options, const char *post_body) {
@@ -248,11 +252,14 @@ static void resize_engine() {
 }
 
 static void take_turn() {
-  while (!answers.empty()) {
-    Answer answer = std::move(answers.front());
-    answers.pop_front();
-    const CurlAnswer &content = answer.content;
-    engine->fetch_done(answer.id, content.status, content.headers.c_str(), content.body.data(),
+  const size_t pending = requests.size();
+  for (size_t i = 0; i < pending; ++i) {
+    Request request = std::move(requests.front());
+    requests.pop_front();
+    const CurlAnswer content = curl_fetch(
+        request.method, request.url, user_agent(request.options), request.headers.c_str(),
+        request.has_body ? request.body.data() : nullptr, (unsigned)request.body.size());
+    engine->fetch_done(request.id, content.status, content.headers.c_str(), content.body.data(),
                        (unsigned)content.body.size());
   }
   if (!next_page.url.empty()) {

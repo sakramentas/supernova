@@ -30,7 +30,7 @@ const REPLACED_MODULES = [
   [/^linkedom$/, () => linkedomFile('index.js')],
   [/^linkedom-symbols$/, () => linkedomFile('shared/symbols.js')],
   [/^linkedom\/(shared|html)\//, name => linkedomFile(name.slice('linkedom/'.length))],
-  // There is no canvas; this is what linkedom takes where the package "canvas" is missing.
+  // linkedom gets a lightweight placeholder. dom/canvas.js installs native 2D contexts on demand.
   [/canvas\.cjs$/, () => join(LINKEDOM, 'commonjs/canvas-shim.cjs')],
   [/^cssomnom/, () => join(here, 'dom/style-sheet.js')],
   [/^css-select$/, () => join(here, 'dom/compiled-selectors.js')],
@@ -49,14 +49,17 @@ const LINKEDOM_ADDITIONS = {
     ],
     [
       'export const moCallback = (element, parentNode) => {',
-      `__change.dirty = true;
+      `__change.child(element, parentNode);
        if (!parentNode && (element.localName === "script" || element.localName === "link")) {
          __change.added.push(element);
        }`,
     ],
   ],
   'interface/css-style-declaration.js': [
-    ['attr[VALUE] = style.toString();', '__change.dirty = true;'],
+    [
+      'let attr = updateKeys(style);',
+      '__change.style(refs.get(style),name,style.get("left"),style.get("top"));',
+    ],
   ],
 };
 

@@ -6,8 +6,6 @@
 
 #include "engine/render/pixels.h"
 
-static const uint32_t WHITE = 0xffffffff;
-
 static ClipRect empty_area(int width) {
   return {width, INT_MAX, 0, INT_MIN};
 }
@@ -30,10 +28,10 @@ void LayerStack::resize(int width, int lines) {
   layers_.push_back(create_layer());
 }
 
-void LayerStack::begin_strip(int first_line, int lines) {
+void LayerStack::begin_strip(int first_line, int lines, uint32_t clear) {
   first_line_ = first_line;
   Layer &page = layers_.front();
-  std::fill(page.pixels, page.pixels + (size_t)lines * width_, WHITE);
+  std::fill(page.pixels, page.pixels + (size_t)lines * width_, clear);
   plutovg_canvas_reset_matrix(page.canvas.get());
   plutovg_canvas_translate(page.canvas.get(), 0, (float)-first_line);
 }

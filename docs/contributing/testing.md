@@ -75,6 +75,7 @@ deps/venv/bin/python tools/simulator/scenarios.py install update  # only these
 | `install`, `install-refused`, `install-disk-full` | a site becomes an app, and what may go wrong with that |
 | `update` | a site app from an older version gets the new one and keeps its data |
 | `busy-page` | a page that never rests: the button of the unit still works, and so does Home |
+| `tabs-after-busy-page` | leave a busy page, return Home, shrink and expand the tile, then select Favorites |
 | `large-page` | a page needs more memory than there is: only the page is lost, and the button of the unit works |
 | `engine-fault`, `player-fault` | a mistake in the engine or in the player: it starts anew, and the app stays |
 | `slow-unit` | the unit takes 12 seconds for an answer: the program waits, notes it and goes on |

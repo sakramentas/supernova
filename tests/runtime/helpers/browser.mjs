@@ -51,10 +51,11 @@ const linkContents = async (from, to) => {
  * Opens an address in the desktop program.
  * @param {string[]} steps  What a person does, such as "tap:100,94", "type:abc" or "wait:200"
  * @param {Record<string, string>} [builtInPages]  Files to put beside our own pages
+ * @param {Record<string,string>} [env] Extra tracing for this run
  * @returns {Promise<{ pageLog: string[], log: string, dataFiles: Record<string, string> }>}
  *   pageLog: what the page has written with console.log; dataFiles: what the program has stored
  */
-export const browse = (url, steps, builtInPages = {}) =>
+export const browse = (url, steps, builtInPages = {}, env = {}) =>
   withTemporaryFolder(async folder => {
     const files = join(folder, 'stage');
     await linkContents(stage, files);
@@ -67,7 +68,7 @@ export const browse = (url, steps, builtInPages = {}) =>
 
     const { stdout, stderr } = await run(program, [files, url, 'wait:400', ...steps], {
       cwd: folder,
-      env: environment,
+      env: { ...environment, ...env },
       timeout: LONGEST_RUN,
     });
     const log = stdout + stderr;
@@ -94,11 +95,11 @@ const typeOf = path => {
 /**
  * Serves a small site and opens its page.
  * @param {string} html  The page. It tells what it sees with console.log.
- * @param {{ steps?: string[], files?: Record<string, string | Function> }} [options]
+ * @param {{ steps?: string[], env?: Record<string,string>, files?: Record<string, string | Function> }} [options]
  *   files: what else the site has, by path; a function gets the request and returns the contents.
  *   "/slow" answers after three seconds.
  */
-export const visit = async (html, { steps = [], files = {} } = {}) => {
+export const visit = async (html, { steps = [], files = {}, env = {} } = {}) => {
   const contents = { '/': html, ...files };
   const server = http.createServer((request, response) => {
     if (request.url === '/slow') {
@@ -112,7 +113,7 @@ export const visit = async (html, { steps = [], files = {} } = {}) => {
   });
   await new Promise(done => server.listen(0, '127.0.0.1', done));
   try {
-    return await browse(`http://127.0.0.1:${server.address().port}/`, steps);
+    return await browse(`http://127.0.0.1:${server.address().port}/`, steps, {}, env);
   } finally {
     server.closeAllConnections();
     server.close();

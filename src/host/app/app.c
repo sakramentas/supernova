@@ -51,6 +51,10 @@ void app_touch(int kind, int x, int y) {
   }
 }
 
+int app_frame_pending(void) {
+  return display_pending();
+}
+
 void app_tick(void) {
   engine_thread_set_visible(1);
 }

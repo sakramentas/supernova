@@ -309,6 +309,19 @@ SCENARIOS = {
             r"(?s)(a new world.*){3}",  # the start page, the busy one, the start page
         ),
     ),
+    "tabs-after-busy-page": Scenario(
+        "leave a busy page, go home, shrink the tile and select Favorites after expanding it",
+        seconds=41,
+        prepare=busy_page,
+        taps=[(7, *FIRST_TILE), (20, *HOME_BUTTON), (36, *FAVORITES_TAB)],
+        states=((12, CLOSED), (16, FULL_SCREEN), (27, OPEN_TILE), (32, FULL_SCREEN)),
+        log_has=(
+            # Favorites changes the fragment of Home. Its selected tab is checked in pixels.
+            r"(?s)a new world.*a new world.*\[host\] hidden.*\[host\] shown"
+            r".*a new world.*place .*state 3.*place .*state 4",
+        ),
+        colors={LEFT_OF_FAVORITES_ICON: ACTIVE_PILL},
+    ),
     "large-page": Scenario(
         "a page needs more memory than there is: only the page is lost, and the button works",
         seconds=50,

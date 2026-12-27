@@ -90,6 +90,8 @@ void app_touch(int kind, int x, int y);
  * now. */
 void app_poll(int unit_is_busy);
 void app_tick(void);
+/* The engine has committed a frame that Qt can take now. */
+int app_frame_pending(void);
 
 /* The tile has left the screen. */
 void app_hide(void);

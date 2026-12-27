@@ -14,7 +14,7 @@ const COMMAND = { PREVIEW_ICON: 0, INSTALL: 1, REMOVE: 2, UPDATE: 3 };
  * time. state() tells how far it is.
  */
 export const supernovaApi = {
-  /** The browser's version, such as "0.7.0" */
+  /** The browser's version, such as "0.7.3" */
   version: SUPERNOVA_VERSION,
 
   /** The installed site apps and the progress of the last order */

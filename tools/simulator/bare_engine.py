@@ -69,6 +69,7 @@ HOST_FUNCTIONS = [
     "site_app_command",
     "site_apps_json",
     "cookies",
+    "waiting_touch",
 ]
 ENGINE_FUNCTIONS = [
     "start",
@@ -81,6 +82,7 @@ ENGINE_FUNCTIONS = [
     "fetch_done",
     "gunzip",
     "stats",
+    "video_rect",
 ]
 
 
