@@ -4,6 +4,21 @@ All notable changes, newest first. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+## [0.7.2] – engine preview
+
+*Desktop and simulator only. This build is available on the engine branch.*
+
+### Changed
+
+- Scrolling can reuse the page under fixed and sticky controls. Compatible text and position changes reuse the layout tree.
+- The engine shares time between timers and drawing, and waits for Qt to take a pending frame.
+- The update includes the recovery and audio changes from 0.7.1 and keeps the same app ID.
+
+### Added
+
+- Still WebP images, responsive image selection, basic Canvas 2D drawing and limited classic workers.
+- An ARM scroll benchmark and a log of display swap intervals for tests in a car.
+
 ## [0.7.1] – 2026-12-27
 
 *Simulator only. The mistakes that it repairs were seen in a car.*
@@ -141,6 +156,7 @@ Video:
 - First version: HTML, CSS and JavaScript on the head unit.
 
 [unreleased]: https://github.com/sakramentas/supernova/compare/v0.7.1...main
+[0.7.2]: docs/releases/0.7.2.md
 [0.7.1]: https://github.com/sakramentas/supernova/releases/tag/v0.7.1
 [0.7.0]: https://github.com/sakramentas/supernova/releases/tag/v0.7.0
 [0.6.0]: https://github.com/sakramentas/supernova/commits/e8a4737
