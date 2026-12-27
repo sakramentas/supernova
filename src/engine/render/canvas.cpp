@@ -6,9 +6,25 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include "engine/text.h"
 
 namespace {
-constexpr int MAX_PIXELS = 1024 * 1024;
+constexpr int MAX_PIXELS = 2 * 1024 * 1024;
+
+// Rectangles, text and images must not discard a path under construction.
+struct SavedPath {
+  plutovg_canvas_t *context;
+  Path path;
+
+  explicit SavedPath(plutovg_canvas_t *ctx) : context(ctx) {
+    plutovg_path_add_path(path, plutovg_canvas_get_path(ctx), nullptr);
+  }
+
+  ~SavedPath() {
+    plutovg_canvas_new_path(context);
+    plutovg_canvas_add_path(context, path);
+  }
+};
 
 bool copy_pixels(Image &image, bool write, const float *v, unsigned char *pixels, size_t length) {
   const int x = (int)v[0], y = (int)v[1], width = (int)v[2], height = (int)v[3];
@@ -63,13 +79,14 @@ bool valid(const plutovg_matrix_t &m) {
 
 void ImageStore::clear_canvases() {
   for (auto &slot : canvases_) {
+    bytes_ -= slot.image.bytes;
     slot = CanvasSurface{};
   }
 }
 
 CanvasResult ImageStore::canvas(int id, const char *op, const float *v, const char *color,
                                 float opacity, float line_width, unsigned char *pixels,
-                                size_t length) {
+                                size_t length, const char *source) {
   using R = CanvasResult;
   const auto is = [op](const char *value) { return !strcmp(op, value); };
   CanvasSurface *slot = nullptr, *free_slot = nullptr;
@@ -88,23 +105,74 @@ CanvasResult ImageStore::canvas(int id, const char *op, const float *v, const ch
     if (!slot) {
       slot = free_slot;
     }
-    if (!slot || w <= 0 || h <= 0 || w > 4096 || h > 4096 || w * h > remaining ||
-        !reset(*slot, id, w, h)) {
+    if (!slot || w <= 0 || h <= 0 || w > 4096 || h > 4096 || w * h > remaining) {
       return R::Error;
     }
+    const size_t wanted = (size_t)w * h * 4;
+    const size_t old = slot->image.bytes;
+    if (wanted > old) {
+      make_room(wanted - old);
+    }
+    if (bytes_ - old > ROOM - wanted || !reset(*slot, id, w, h)) {
+      return R::Error;
+    }
+    bytes_ = bytes_ - old + wanted;
+    slot->image.bytes = wanted;
     return R::Changed;
   }
   if (!slot) {
     return R::Error;
   }
   if (is("release")) {
+    bytes_ -= slot->image.bytes;
     *slot = CanvasSurface{};
     return R::Done;
   }
 
   auto *ctx = slot->context.get();
   auto &image = slot->image;
-  if (is("read") || is("write")) {
+  if (is("copy")) {
+    // A network image may be displayed, but never exposes pixels without CORS verification.
+    const Image *input = nullptr;
+    bool readable = false;
+    if (!strncmp(source, "canvas:", 7)) {
+      const int other = atoi(source + 7);
+      for (const auto &from : canvases_) {
+        if (from.id == other && other > 0) {
+          input = &from.image;
+          readable = from.readable;
+        }
+      }
+    } else {
+      input = completed(source);
+      readable = !strncmp(source, "data:", 5);
+    }
+    if (!input || !input->surface || input == &image || v[2] <= 0 || v[3] <= 0 || v[6] <= 0 ||
+        v[7] <= 0) {
+      return R::Error;
+    }
+    auto *texture = input->surface.get();
+    const float sx = v[6] / v[2], sy = v[7] / v[3];
+    const plutovg_matrix_t matrix = {sx * input->width / plutovg_surface_get_width(texture),
+                                     0,
+                                     0,
+                                     sy * input->height / plutovg_surface_get_height(texture),
+                                     v[4] - v[0] * sx,
+                                     v[5] - v[1] * sy};
+    if (!valid(matrix)) {
+      return R::Error;
+    }
+    SavedPath kept(ctx);
+    slot->readable &= readable;
+    plutovg_canvas_save(ctx);
+    plutovg_canvas_set_opacity(ctx, opacity);
+    plutovg_canvas_set_texture(ctx, texture, PLUTOVG_TEXTURE_TYPE_PLAIN, 1, &matrix);
+    plutovg_canvas_fill_rect(ctx, v[4], v[5], v[6], v[7]);
+    plutovg_canvas_restore(ctx);
+  } else if (is("read") || is("write")) {
+    if (is("read") && !slot->readable) {
+      return R::Error;
+    }
     if (!copy_pixels(image, is("write"), v, pixels, length)) {
       return R::Error;
     }
@@ -141,7 +209,8 @@ CanvasResult ImageStore::canvas(int id, const char *op, const float *v, const ch
   } else if (is("clip")) {
     plutovg_canvas_clip_preserve(ctx);
     return R::Done;
-  } else if (is("fill") || is("stroke") || is("fillRect") || is("strokeRect") || is("clear")) {
+  } else if (is("fill") || is("stroke") || is("fillRect") || is("strokeRect") || is("clear") ||
+             is("fillText") || is("strokeText")) {
     plutovg_color_t paint = {};
     const bool clear = is("clear");
     if (!clear && plutovg_color_parse(&paint, color, -1) <= 0) {
@@ -157,10 +226,28 @@ CanvasResult ImageStore::canvas(int id, const char *op, const float *v, const ch
       plutovg_canvas_fill_preserve(ctx);
     } else if (is("stroke")) {
       plutovg_canvas_stroke_preserve(ctx);
-    } else if (is("strokeRect")) {
-      plutovg_canvas_stroke_rect(ctx, v[0], v[1], v[2], v[3]);
     } else {
-      plutovg_canvas_fill_rect(ctx, v[0], v[1], v[2], v[3]);
+      SavedPath kept(ctx);
+      if (is("fillText") || is("strokeText")) {
+        if (!(v[2] > 0 && v[2] <= 256) || strlen(source) > 4096) {
+          return R::Error;
+        }
+        Font font = {};
+        font.face = v[3] ? FONT_SEMIBOLD : FONT_REGULAR;
+        font.size = v[2];
+        font_measure(font);
+        Path letters;
+        text_path(letters, font, v[0], v[1], source);
+        if (is("fillText")) {
+          plutovg_canvas_fill_path(ctx, letters);
+        } else {
+          plutovg_canvas_stroke_path(ctx, letters);
+        }
+      } else if (is("strokeRect")) {
+        plutovg_canvas_stroke_rect(ctx, v[0], v[1], v[2], v[3]);
+      } else {
+        plutovg_canvas_fill_rect(ctx, v[0], v[1], v[2], v[3]);
+      }
     }
     if (clear) {
       plutovg_canvas_set_operator(ctx, PLUTOVG_OPERATOR_SRC_OVER);

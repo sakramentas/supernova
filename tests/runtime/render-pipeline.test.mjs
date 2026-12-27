@@ -114,3 +114,24 @@ test('XPath and detached HTML documents', async () => {
     </script>`);
   assert.deepEqual(pageLog, ['sandbox true', '2 second'], log);
 });
+
+test('absolute pixel moves keep the tree and update hit testing, mixed edits rebuild', async () => {
+  const { pageLog, log } = await visit(
+    `
+    <div id="pane" style="position:absolute;left:5px;top:10px;height:120px;width:200px;background:red">start</div>
+    <script>
+      const pane=document.getElementById('pane');
+      const read=()=>console.log(pane.getBoundingClientRect().left,pane.getBoundingClientRect().top);
+      read();
+      pane.style.left='130px';pane.style.top='210px';pane.style.left='150px';read();
+      pane.addEventListener('click',()=>{
+        console.log('hit');
+        pane.style.left='50px';pane.style.background='orange';read();
+      });
+    </script>`,
+    { env, steps: ['tap:190,310', 'stats'] },
+  );
+  assert.deepEqual(pageLog, ['5 10', '150 210', 'hit', '50 210'], log);
+  assert.match(log, /\[render\].*moves=1/, log);
+  assert.doesNotMatch(log, / [1-9]\d* lines wrong/);
+});

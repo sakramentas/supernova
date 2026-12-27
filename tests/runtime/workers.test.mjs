@@ -52,3 +52,18 @@ test('worker messages copy typed arrays, preserve cycles and detach transferred 
   );
   assert.deepEqual(pageLog, ['detached 0', 'true true 40 9', 'sender 0'], log);
 });
+
+test('same-origin classic worker waits for its script and rejects other origins and HTML', async () => {
+  const { pageLog, log } = await visit(
+    `<script>
+    const w=new Worker('/worker.js');w.onmessage=e=>console.log(e.data);w.postMessage(7);
+    try{new Worker('https://example.org/foreign.js')} catch(e){console.log(e.name)}
+    const invalid = new Worker('/wrong');invalid.onerror=()=>console.log('bad mime');
+ </script>`,
+    {
+      files: { '/worker.js': 'onmessage=e=>postMessage(e.data*3)', '/wrong': 'postMessage(43)' },
+      steps: ['wait:270'],
+    },
+  );
+  assert.deepEqual(pageLog.sort(), ['21', 'SecurityError', 'bad mime'], log);
+});

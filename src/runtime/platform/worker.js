@@ -4,6 +4,9 @@
 import { EventTarget } from 'linkedom';
 import { fireAtObject } from '../dom/events.js';
 import { native } from '../native.js';
+import { page } from '../page/state.js';
+import { URL } from '../net/url.js';
+import { request } from '../net/requests.js';
 import { objectFor } from '../net/object-urls.js';
 import { createDomException } from './dom-exception.js';
 import { runLater } from './timers.js';
@@ -59,25 +62,56 @@ const schedule = (worker, state) => {
   runLater(() => step(worker, state));
 };
 
+// Fetch on the page's existing request path. The isolated worker itself has no network APIs.
+const load = async (worker, state, url) => {
+  try {
+    const { status, headers, body } = await request('GET', url, '', null, true);
+    if (!states.has(worker)) return;
+    if (
+      status < 200 ||
+      status >= 300 ||
+      !body ||
+      body.byteLength > 1024 * 1024 ||
+      !/^content-type:\s*(?:text|application)\/(?:x-)?(?:java|ecma)script(?:;|\s|$)/im.test(headers)
+    )
+      throw new TypeError('Invalid worker response');
+    state.source = native.decodeUtf8(body);
+    state.scheduled = false;
+    schedule(worker, state);
+  } catch {
+    if (!states.has(worker)) return;
+    worker.terminate();
+    fireAtObject(worker, 'error', { message: 'Could not load worker script' });
+  }
+};
+
 export class Worker extends EventTarget {
   constructor(url, options = {}) {
     super();
+    if (options.type && options.type !== 'classic')
+      throw createDomException('NotSupportedError', 'Module workers are unsupported');
     const blob = objectFor(url);
-    if (!blob || (options.type && options.type !== 'classic'))
-      throw createDomException(
-        'NotSupportedError',
-        'Only classic workers from local blobs are supported',
-      );
-    if (blob.size > 1024 * 1024)
+    const target = new URL(url, page.baseHref || page.url);
+    if (
+      !blob &&
+      (!/^https?:$/.test(target.protocol) ||
+        target.origin !== new URL(page.url).origin ||
+        target.username ||
+        target.password ||
+        /[\\\r\n\0]/.test(String(url)))
+    )
+      throw createDomException('SecurityError', 'The worker must belong to this page');
+    if (blob && blob.size > 1024 * 1024)
       throw createDomException('QuotaExceededError', 'Worker script is too large');
     const state = {
       id: ++lastId,
-      source: native.decodeUtf8(blob._bytes),
+      source: blob ? native.decodeUtf8(blob._bytes) : null,
       queue: [],
-      scheduled: false,
+      scheduled: !blob,
     };
     states.set(this, state);
-    schedule(this, state);
+    if (blob) schedule(this, state);
+    else load(this, state, target.href);
   }
 
   postMessage(data, transfer) {

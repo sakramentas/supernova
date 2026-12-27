@@ -289,12 +289,32 @@ const patchWords = leaves => {
   return native.patchWords(batch);
 };
 
+const pixel = /^-?(?:[0-9]+[.]?)?[0-9]+px$/;
+const moveBoxes = moves => {
+  if (!native.moveBoxes || page.isPlain) return false;
+  const batch = [];
+  for (const [element, [left, top]] of moves) {
+    const id = existingNumberOf(element);
+    const offsets = [left, top, element.style.left, element.style.top];
+    if (
+      !id ||
+      !element.isConnected ||
+      elementWithNumber(id) !== element ||
+      !offsets.every(value => value?.length <= 24 && pixel.test(value))
+    )
+      return false;
+    batch.push(id, ...offsets.map(parseFloat));
+  }
+  return native.moveBoxes(batch);
+};
+
 /** Hook renderDocument */
 export const renderIfChanged = () => {
   if (!page.document || isRenderingHeld()) return;
   loadAddedElements();
   if (!changes.dirty) return;
-  const leaves = changes.takeLeaves();
-  if (!patchWords(leaves)) native.setDocument(renderDocument());
+  const update = changes.take();
+  const retained = update?.moves ? moveBoxes(update.moves) : patchWords(update?.leaves);
+  if (!retained) native.setDocument(renderDocument());
   updateAddressBar();
 };

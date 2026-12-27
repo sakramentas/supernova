@@ -79,7 +79,7 @@ Inline styles go the same way, but only if the runtime sees one of these in them
 | `transform` | Drawn, but `getBoundingClientRect()` gives the box before it |
 | `background-repeat` | `repeat-x` and `repeat-y` repeat in both directions |
 | `text-transform` | Letters of ASCII and Latin-1 (é, ç, ü), not Greek or Cyrillic |
-| Pictures | PNG, JPEG, SVG, BMP and the first picture of a GIF. No WebP, no AVIF |
+| Pictures | PNG, JPEG, SVG, BMP, still WebP and the first picture of a GIF. AVIF and animated WebP are unsupported. |
 
 `:hover` does not happen, since there is no mouse, and `@media (hover: hover)` is false. `prefers-color-scheme` and the other `prefers-...` never match, whatever they ask for: write the light, resting version as the normal one.
 

@@ -136,6 +136,40 @@ void View::layout() {
   return_to_middle();
 }
 
+// A panning surface often changes just two inline pixel offsets. Reuse the parsed styles
+// and DOM, but let layout recompute positioned descendants, clipping, bounds and hit testing.
+// Decline the entire batch if any previously cascaded value differed from its inline value.
+bool View::move_boxes(const std::vector<Movement> &moves) {
+  if (!doc_ || layout_is_incomplete_ || document_zoom_ != 1 || zoom_ != 1 || finder_.is_active()) {
+    return false;
+  }
+  std::vector<element_ptr> elements;
+  elements.reserve(moves.size());
+  for (const auto &move : moves) {
+    auto el = find_element(move.node);
+    if (!el || !el->get_render_item() || el->css().get_position() != element_position_absolute) {
+      return false;
+    }
+    const auto &offsets = el->css().get_offsets();
+    if (offsets.left.is_predefined() || offsets.top.is_predefined() ||
+        !offsets.right.is_predefined() || !offsets.bottom.is_predefined() ||
+        offsets.left.units() != css_units_px || offsets.top.units() != css_units_px ||
+        offsets.left.val() != move.old_left || offsets.top.val() != move.old_top) {
+      return false;
+    }
+    elements.push_back(el);
+  }
+  for (size_t i = 0; i < elements.size(); i++) {
+    auto &style = elements[i]->css();
+    auto offsets = style.get_offsets();
+    offsets.left = css_length(moves[i].left);
+    offsets.top = css_length(moves[i].top);
+    style.set_offsets(offsets);
+  }
+  doc_->invalidate_layout_cache();
+  return true;
+}
+
 View::Change View::replace_words(const std::vector<std::pair<int, std::string>> &words) {
   if (!doc_ || layout_is_incomplete_ || finder_.is_active()) {
     return Change::Snapshot;

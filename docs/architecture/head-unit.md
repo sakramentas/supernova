@@ -109,7 +109,7 @@ Rules:
 - **No OpenGL function that takes a `float` by value.** The unit's library expects floats in other registers than our compiler uses. Use the variants with pointers, such as `glUniform4fv`.
 - The next picture is made only when Qt has shown the last one. Otherwise a slow page would keep the GUI thread to itself, and nothing would ever be shown.
 
-The timer in `TileWindow` ticks every 10 ms. Every second tick does all the work: ask the app for a new picture and follow the tile. In between there is only a look for the next picture of a video.
+The timer in `TileWindow` ticks every 10 ms. Every second tick polls the app and follows the tile. Both the intervening tick and Qt's swap signal can present a waiting page or video frame. The `[frames]` log counts swap intervals during sustained activity. It does not measure input latency.
 
 ## Threads
 

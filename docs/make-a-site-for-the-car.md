@@ -78,10 +78,10 @@ A square PNG of 180 × 180 pixels without transparent corners looks best. A name
 
 | Works | Does not work yet |
 |---|---|
-| HTML, flexbox, grid, custom properties, nesting, modern colours | `canvas`, WebGL |
-| SVG, PNG, JPEG, GIF (first picture) | WebP and AVIF pictures, `iframe` |
+| HTML, flexbox, grid, custom properties, nesting, modern colours, basic Canvas 2D | WebGL, advanced Canvas APIs |
+| SVG, PNG, JPEG, still WebP, GIF (first picture) | AVIF pictures, animated WebP, `iframe` |
 | ES modules, `import()`, async functions, `Intl` | `WebSocket`: ask again with `fetch` every few seconds |
-| React, Vue, Preact and other frameworks | service workers, notifications |
+| React, Vue, Preact, classic workers with limits | service workers, module workers, notifications |
 | `fetch`, cookies, `localStorage`, `history` | geolocation, camera, microphone |
 | `<video>` and `<audio>`: mp4, webm, mp3, HLS | uploads of files |
 | forms, the on-screen keyboard, `<dialog>` | multi-touch |

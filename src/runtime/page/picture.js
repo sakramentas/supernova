@@ -15,8 +15,28 @@ const choose = (element, fallback) => {
   let density = 0;
   let best = '';
   // A comma inside a URL (especially a data URL) is not a candidate separator.
-  const candidates = /(?:^|,)[\s,]*([^\s,][^\s]*?)(?:\s+(\d*\.?\d+)(w|x))?\s*(?=,\s|,?$)/g;
-  for (const [, url, number, unit] of sources.matchAll(candidates)) {
+  let at = 0;
+  const token = /[^\s]+/y;
+  const skip = /[\s,]*/y;
+  while (at < sources.length) {
+    skip.lastIndex = at;
+    skip.exec(sources);
+    token.lastIndex = skip.lastIndex;
+    const match = token.exec(sources);
+    if (!match) break;
+    at = token.lastIndex;
+    let url = match[0];
+    let descriptor = '';
+    if (url.endsWith(',')) {
+      url = url.slice(0, -1);
+    } else {
+      const comma = sources.indexOf(',', at);
+      descriptor = sources.slice(at, comma < 0 ? sources.length : comma).trim();
+      at = comma < 0 ? sources.length : comma + 1;
+    }
+    const parsed = /^(?:(\d+(?:\.\d+)?|\.\d+)(w|x))?$/.exec(descriptor);
+    if (!url || !parsed) continue;
+    const [, number, unit] = parsed;
     const value = unit === 'w' ? Number(number) / slot : Number(number || 1);
     if (!(value > 0) || !Number.isFinite(value)) continue;
     if (!best || (density < 1 ? value > density : value >= 1 && value < density)) {

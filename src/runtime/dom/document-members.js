@@ -2,7 +2,7 @@
 //
 // The members of `document` that linkedom does not have.
 import { DOMParser } from 'linkedom';
-import xpath from 'xpath';
+/* global require */
 import { native } from '../native.js';
 import { isBuiltInUrl } from '../net/addresses.js';
 import { locationProperty } from '../page/navigation.js';
@@ -37,10 +37,23 @@ export const installDocumentMembers = () => {
       return result;
     },
   };
-  globalThis.XPathResult = xpath.XPathResult;
+  // esbuild bundles this CommonJS module but initializes its parser only on first use.
+  const xpath = () => require('xpath');
+  Object.defineProperty(globalThis, 'XPathResult', {
+    configurable: true,
+    get() {
+      const value = xpath().XPathResult;
+      Object.defineProperty(globalThis, 'XPathResult', {
+        value,
+        configurable: true,
+        writable: true,
+      });
+      return value;
+    },
+  });
   const createExpression = (source, resolver) => {
     const ns = typeof resolver === 'function' ? { lookupNamespaceURI: resolver } : resolver;
-    const expression = xpath.createExpression(source, ns);
+    const expression = xpath().createExpression(source, ns);
     // linkedom gives HTML elements the XHTML namespace. Unprefixed HTML tests match these too.
     expression.context.isHtml = true;
     return expression;
@@ -59,7 +72,9 @@ export const installDocumentMembers = () => {
       return sheets;
     },
     createExpression,
-    createNSResolver: xpath.createNSResolver,
+    createNSResolver(node) {
+      return xpath().createNSResolver(node);
+    },
     evaluate(expression, context, resolver = null, type = 0, result = null) {
       return createExpression(expression, resolver).evaluate(context, type, result);
     },

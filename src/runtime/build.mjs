@@ -56,7 +56,10 @@ const LINKEDOM_ADDITIONS = {
     ],
   ],
   'interface/css-style-declaration.js': [
-    ['attr[VALUE] = style.toString();', '__change.dirty = true;'],
+    [
+      'let attr = updateKeys(style);',
+      '__change.style(refs.get(style),name,style.get("left"),style.get("top"));',
+    ],
   ],
 };
 

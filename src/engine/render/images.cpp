@@ -10,8 +10,6 @@
 static const std::string VIDEO_SCHEME = "video:";
 static const std::string DATA_SCHEME = "data:";
 
-// All pictures together.
-constexpr size_t ROOM = 24 << 20;
 // One of them. A picture as large as the screen takes 2.5 MB.
 constexpr size_t MAX_PICTURE = 6 << 20;
 // Wide enough for the whole screen, so that half of it would not be.

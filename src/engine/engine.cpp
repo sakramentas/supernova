@@ -269,8 +269,8 @@ int Engine::run_timers(unsigned now) {
 void Engine::stats(unsigned out[8]) const {
 #ifndef __arm__
   if (getenv("TRACE_RENDER")) {
-    log_line(host, "[render] snapshots=%u words=%u layouts=%u bands=%u", page.snapshots,
-             page.word_commits, page.layouts, view.bands_drawn);
+    log_line(host, "[render] snapshots=%u words=%u layouts=%u bands=%u moves=%u", page.snapshots,
+             page.word_commits, page.layouts, view.bands_drawn, page.moves);
   }
 #endif
   out[0] = script.time_spent_ms();

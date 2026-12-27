@@ -50,6 +50,7 @@ struct Page {
   std::string new_html;
   bool has_new_html = false;
   bool needs_reflow = false;
+  unsigned moves = 0;
   unsigned word_commits = 0;
   unsigned snapshots = 0;
   unsigned layouts = 0;

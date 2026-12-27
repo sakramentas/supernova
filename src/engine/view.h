@@ -57,14 +57,22 @@ public:
 
   // An answer to `wanted_images`: the file, or no data if it did not come. layout() has to follow.
   const Image *completed_image(const std::string &url) const { return images_.completed(url); }
+
+  struct Movement {
+    int node;
+    float old_left, old_top, left, top;
+  };
+
+  bool move_boxes(const std::vector<Movement> &moves);
   enum class Change { Snapshot, Paint, Layout };
   Change replace_words(const std::vector<std::pair<int, std::string>> &words);
 
   void clear_canvases() { images_.clear_canvases(); }
 
   CanvasResult canvas(int id, const char *op, const float *values, const char *color, float opacity,
-                      float line_width, unsigned char *pixels, size_t length) {
-    const auto result = images_.canvas(id, op, values, color, opacity, line_width, pixels, length);
+                      float line_width, unsigned char *pixels, size_t length, const char *source) {
+    const auto result =
+        images_.canvas(id, op, values, color, opacity, line_width, pixels, length, source);
     if (result == CanvasResult::Changed) {
       bands_.page_changed();
       layers_.invalidate();

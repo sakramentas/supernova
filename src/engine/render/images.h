@@ -23,11 +23,12 @@ private:
   unsigned last_document = 0; // the last one that wanted it
 };
 
-// Stable addresses for litehtml. A page has at most 12 active surfaces and 4 MiB of pixels.
+// Stable addresses for litehtml. A page has at most 12 active surfaces and 8 MiB of pixels.
 struct CanvasSurface {
   int id = 0;
   Image image;
   CanvasPtr context;
+  bool readable = true;
   int segments = 0;
   int depth = 0;
 };
@@ -63,11 +64,12 @@ public:
 
   void clear_canvases();
   CanvasResult canvas(int id, const char *op, const float *values, const char *color, float opacity,
-                      float line_width, unsigned char *pixels, size_t length);
+                      float line_width, unsigned char *pixels, size_t length, const char *source);
 
   size_t bytes() const { return bytes_; }
 
 private:
+  static constexpr size_t ROOM = 24 << 20; // Pictures and canvas pixels share one budget.
   void keep(Image &image, struct DecodedImage decoded, size_t address_size);
   void make_room(size_t bytes);
 

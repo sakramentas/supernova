@@ -46,10 +46,53 @@ test('the 2D surface retains pixels between frames, including clipped readback a
 test('one page has a bounded surface budget and can release it by resizing', async () => {
   const { pageLog, log } = await visit(`<script>
    const a=document.createElement('canvas'), b=document.createElement('canvas');
-   a.width=a.height=1024;
+   a.width=1024;a.height=2048;
    console.log(!!a.getContext('2d'),b.getContext('2d'));
    a.width=a.height=16;
    console.log(!!b.getContext('2d'));
   </script>`);
   assert.deepEqual(pageLog, ['true null', 'true'], log);
+});
+
+test('a detached image can feed the canvas and paths survive text and image draws', async () => {
+  const { pageLog, log } = await visit(
+    `<canvas></canvas><script>
+   const img=new Image();
+   const ctx=document.querySelector('canvas').getContext('2d');
+   img.onload=()=>{
+    ctx.beginPath();ctx.rect(31,5,8,8);
+    ctx.drawImage(img,0,0,12,8,0,0,24,16);
+    ctx.font="bold 16px sans-serif";
+    console.log(ctx.measureText("Road").width>10);
+    ctx.fillText("Road",2,44);
+    ctx.fillStyle="#00ff00";ctx.fill();
+    console.log(...ctx.getImageData(10,6,1,1).data);
+    console.log(...ctx.getImageData(33,8,1,1).data);
+   };
+   img.src="data:image/webp;base64,UklGRhwAAABXRUJQVlA4TA8AAAAvC8ABAAcQ/Y/+ByKi/wEA";
+ </script>`,
+    { steps: ['wait:130'] },
+  );
+  assert.deepEqual(pageLog, ['true', '255 0 0 255', '0 255 0 255'], log);
+});
+test('a network image prevents pixel reads, including through a second canvas', async () => {
+  const { pageLog, log } = await visit(
+    `<canvas id="one"></canvas><canvas id="two"></canvas><script>
+   const a=document.getElementById('one'),b=document.getElementById('two');
+   const img=new Image();
+   img.onload=()=>{
+     a.getContext('2d').drawImage(img,0,0);
+     b.getContext('2d').drawImage(a,0,0);
+     try { b.getContext('2d').getImageData(0,0,1,1) }catch(e){console.log(e.name)}
+   };
+   img.src='/tiny.webp';
+ </script>`,
+    {
+      files: {
+        '/tiny.webp': Buffer.from('UklGRhwAAABXRUJQVlA4TA8AAAAvC8ABAAcQ/Y/+ByKi/wEA', 'base64'),
+      },
+      steps: ['wait:180'],
+    },
+  );
+  assert.deepEqual(pageLog, ['SecurityError'], log);
 });

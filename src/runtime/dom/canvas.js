@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The native surface is retained across page snapshots. Only a new backing store changes layout.
 import { native } from '../native.js';
+import { decodedSource } from '../page/images.js';
 import { markChanged } from '../page/changes.js';
 import { createDomException } from '../platform/dom-exception.js';
 import { defineMembers } from './define.js';
@@ -38,6 +39,9 @@ const defaults = () => ({
   strokeStyle: '#000000',
   globalAlpha: 1,
   lineWidth: 1,
+  font: '10px sans-serif',
+  textAlign: 'start',
+  textBaseline: 'alphabetic',
 });
 const allocate = state => {
   const { width, height } = state.canvas;
@@ -51,7 +55,7 @@ const allocate = state => {
   return state.active;
 };
 
-const issue = (ctx, op, values = [], bytes = null) => {
+const issue = (ctx, op, values = [], bytes = null, source = '') => {
   const state = states.get(ctx);
   if (!allocate(state)) return false;
   const style = state.style;
@@ -63,7 +67,23 @@ const issue = (ctx, op, values = [], bytes = null) => {
     bytes,
     style.globalAlpha,
     style.lineWidth,
+    source,
   );
+};
+
+const fontArgs = font => {
+  const size = +(/([0-9]+)(?:[.][0-9]+)?px/.exec(font)?.[1] || 10);
+  return [Math.min(256, size), +/bold|[6-9]00/.test(font)];
+};
+const drawText = (ctx, op, text, x, y) => {
+  const metrics = ctx.measureText(text);
+  if (ctx.textAlign === 'center') x -= metrics.width / 2;
+  if (ctx.textAlign === 'right' || ctx.textAlign === 'end') x -= metrics.width;
+  if (ctx.textBaseline === 'top') y += metrics.actualBoundingBoxAscent;
+  if (ctx.textBaseline === 'bottom') y -= metrics.actualBoundingBoxDescent;
+  if (ctx.textBaseline === 'middle')
+    y += (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
+  issue(ctx, op, [x, y, ...fontArgs(ctx.font)], null, String(text));
 };
 
 class CanvasRenderingContext2D {
@@ -140,12 +160,42 @@ class CanvasRenderingContext2D {
     const state = states.get(this);
     if (issue(this, 'restore')) state.style = state.stack.pop();
   }
+  measureText(text) {
+    const [width, ascent, descent] = native.measureText(String(text), ...fontArgs(this.font)) || [
+      0, 0, 0,
+    ];
+    return {
+      width,
+      actualBoundingBoxAscent: ascent,
+      actualBoundingBoxDescent: descent,
+      actualBoundingBoxLeft: 0,
+      actualBoundingBoxRight: width,
+    };
+  }
+  fillText(text, x, y) {
+    drawText(this, 'fillText', text, x, y);
+  }
+  strokeText(text, x, y) {
+    drawText(this, 'strokeText', text, x, y);
+  }
+  drawImage(image, ...coords) {
+    const id = contexts.has(image) ? canvasId(image) : 0;
+    const source = id ? 'canvas:' + id : decodedSource(image);
+    if (!source) return;
+    const w = id ? image.width : image.naturalWidth;
+    const h = id ? image.height : image.naturalHeight;
+    if (coords.length === 2) coords.push(w, h);
+    if (coords.length === 4) coords.unshift(0, 0, w, h);
+    if (coords.length !== 8) throw new TypeError('Expected 3, 5 or 9 arguments');
+    issue(this, 'copy', coords, null, source);
+  }
   createImageData(w, h) {
     return w instanceof ImageData ? new ImageData(w.width, w.height) : new ImageData(w, h);
   }
   getImageData(x, y, w, h) {
     const image = new ImageData(w, h);
-    issue(this, 'read', [x, y, image.width, image.height], image.data.buffer);
+    if (!issue(this, 'read', [x, y, image.width, image.height], image.data.buffer))
+      throw createDomException('SecurityError', 'Pixel access is unavailable');
     return image;
   }
   putImageData(image, x, y) {
@@ -166,7 +216,8 @@ for (const key of Object.keys(defaults())) {
       allocate(state);
       if (key === 'globalAlpha' && !(value >= 0 && value <= 1)) return;
       if (key === 'lineWidth' && !(value > 0 && value <= 1024)) return;
-      state.style[key] = key.endsWith('Style') ? String(value) : Number(value);
+      state.style[key] =
+        key === 'lineWidth' || key === 'globalAlpha' ? Number(value) : String(value);
     },
   });
 }
