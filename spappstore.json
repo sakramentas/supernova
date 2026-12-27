@@ -10,8 +10,8 @@
       "summary": "A modern web browser. Turns your favorite sites into apps with their own icon and sign-in. Plays mp4 and m3u8. Experimental: tested on IHU 3.2, please try 3.0 and 3.1. Use it only while parked.",
       "author": "The Supernova contributors",
       "url": "https://raw.githubusercontent.com/sakramentas/supernova/store/packages/0x000000E3-0.7.1.zip",
-      "size": 6042436,
-      "sha256": "2f2e4219619c2bc81f611a4d6cebbc43db6333b3c10881cfd28af46c1f23a88f",
+      "size": 6042307,
+      "sha256": "bf5d0aad4f4104ae6944b347abb67766a555bf1fe217c56f565e58062f77e74c",
       "ihu": [
         "3.0",
         "3.1",
