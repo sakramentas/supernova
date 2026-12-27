@@ -66,6 +66,7 @@ deps/venv/bin/python tools/simulator/scenarios.py install update  # only these
 | Scenario | What happens |
 |---|---|
 | `start` | the home page and the Favorites tab; the app's icon was lost and comes back |
+| `open-tile` | opens as a tile, as in a car, and then in full: the tabs are there |
 | `site`, `hide-toolbar` | a site from the internet as an app; its toolbar is hidden |
 | `menu` | zoom and the desktop view |
 | `video` | a film with sound, while the car is parked and then drives |

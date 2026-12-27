@@ -44,12 +44,11 @@ def entry_in_store(version: str) -> dict:
 
 
 def commit_that_published(version: str, entry: dict) -> str:
-    """The first commit of the main line with this package in spappstore.json."""
-    package = entry["url"].rsplit("/", 1)[1]
+    """The first commit of the main line with this very package in spappstore.json."""
     history = ["log", "--first-parent", "--diff-merges=first-parent", "--reverse", "--format=%H"]
-    commits = git(*history, f"-S{package}", "--", "spappstore.json").split()
+    commits = git(*history, f"-S{entry['sha256']}", "--", "spappstore.json").split()
     if not commits:
-        stop(f"no commit offers {package}")
+        stop(f"no commit offers the package of {version}")
     header = git("show", f"{commits[0]}:src/host/version.h")
     source = re.search(r'SUPERNOVA_VERSION "([^"]+)"', header)[1]
     if source != version:

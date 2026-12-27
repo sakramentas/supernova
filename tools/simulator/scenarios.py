@@ -42,6 +42,9 @@ SLOWER = float(os.environ.get("SLOWER", "1"))
 # a15: the processor of an IHU 3.2. a9: the older one of an IHU 3.0.
 CPU = os.environ.get("CPU", "a15")
 
+# What the head unit says about the app's place on the screen.
+CLOSED, OPEN_TILE, FULL_SCREEN = 2, 3, 4
+
 
 @dataclass
 class Unit:
@@ -81,7 +84,8 @@ class Scenario:
     environment: dict[str, str] = field(default_factory=dict)
     site: str = ""  # runs an app of this site instead of the browser
     prepare: Callable[[Unit], None] = lambda unit: None
-    # second, state: the hardware button makes it 2 (closed); 3 is the open tile, 4 the full screen
+    opens_with: int = FULL_SCREEN
+    # second, state: the hardware button makes it 2, CLOSED
     states: tuple[tuple[float, int], ...] = ()
     ends_with: int = 0  # the program's exit code
     log_has: tuple[str, ...] = ()  # in what the simulator and the program say
@@ -89,6 +93,7 @@ class Scenario:
     files: tuple[str, ...] = ()  # on the drives
     no_files: tuple[str, ...] = ()
     texts: dict[str, str] = field(default_factory=dict)  # a file on the drives, what is in it
+    colors: dict[tuple[int, int], tuple[int, int, int]] = field(default_factory=dict)  # at the end
 
 
 def make_site_package(folder: Path, number: int, part: str, site: str = SITE) -> Path:
@@ -162,6 +167,7 @@ def muted_film(unit: Unit) -> None:
 FIRST_TILE = (110, 690)
 SAVE_BUTTON = (384, 492)
 FAVORITES_TAB = (295, 872)
+LEFT_OF_FAVORITES_ICON, ACTIVE_PILL = (260, 863), (42, 32, 57)
 MENU_OF_FIRST_APP = (706, 232)
 FIRST_ACTION = (204, 315)
 HOME_BUTTON = (125, 87)
@@ -187,6 +193,15 @@ SCENARIOS = {
         taps=[(7, *FAVORITES_TAB)],
         log_has=(r"\[host\] first frame", r"\[web\] ms: "),
         files=("SD/Qt/APPICON/0x000000E3001.png", "SD/Qt/OTAICON/0x000000E3001.png"),
+    ),
+    "open-tile": Scenario(
+        "opens as a tile, as in a car, then in full: the tabs are there and work",
+        seconds=13,
+        opens_with=OPEN_TILE,
+        states=((6, FULL_SCREEN),),
+        taps=[(9, *FAVORITES_TAB)],
+        log_has=(r"(?s)place .*state 3.*place .*state 4",),
+        colors={LEFT_OF_FAVORITES_ICON: ACTIVE_PILL},
     ),
     "site": Scenario(
         "a site from the internet as an app",
@@ -287,7 +302,7 @@ SCENARIOS = {
         seconds=26,
         prepare=busy_page,
         taps=[(7, *FIRST_TILE), (20, *HOME_BUTTON)],
-        states=((12, 2), (16, 4)),
+        states=((12, CLOSED), (16, FULL_SCREEN)),
         log_has=(
             r"sim: thread priority 7",  # the engine gives way to everything in the unit
             r"(?s)\[host\] hidden.*\[host\] shown",
@@ -300,7 +315,7 @@ SCENARIOS = {
         prepare=large_page,
         environment={"UNIT": "small"},
         taps=[(7, *FIRST_TILE), (44, *HOME_BUTTON)],
-        states=((32, 2), (36, 4)),
+        states=((32, CLOSED), (36, FULL_SCREEN)),
         log_has=(
             r"\[sys\] no memory for",
             r"start anew: .*out of memory",
@@ -312,7 +327,7 @@ SCENARIOS = {
         "mistakes in the engine, the second one while it is hidden: it starts anew each time",
         seconds=34,
         environment={"ENGINE_FAULT_AT": "8,20"},
-        states=((14, 2), (26, 4)),
+        states=((14, CLOSED), (26, FULL_SCREEN)),
         taps=[(12, *HOME_BUTTON), (31, *HOME_BUTTON)],
         log_has=(
             r"start anew: .*fault 0xc0000005",
@@ -368,7 +383,8 @@ def run(name: str, scenario: Scenario) -> list[str]:
     end = scenario.seconds * SLOWER
     command = ["xvfb-run", "-a", "-s", "-screen 0 1024x1280x24", sys.executable]
     command += [ROOT / "tools/simulator/simulate.py", unit.app(number) / "app/web.exe"]
-    command += ["--id", hex(number), "--root", unit.drives, "--cpu", CPU, "--state", "0.5,4"]
+    command += ["--id", hex(number), "--root", unit.drives, "--cpu", CPU]
+    command += ["--state", f"0.5,{scenario.opens_with}"]
     for second, state in scenario.states:
         command += ["--state", f"{second * SLOWER},{state}"]
     for second, x, y in scenario.taps:
@@ -417,7 +433,20 @@ def problems(scenario: Scenario, unit: Unit, code: int) -> list[str]:
         found.append("no picture at the end")
     elif len(Image.open(picture).convert("RGB").getcolors(1 << 20) or range(100)) < 8:
         found.append("the last picture is empty")
+    else:
+        found += wrong_colors(picture, scenario.colors)
     return found
+
+
+def wrong_colors(picture: Path, colors: dict[tuple[int, int], tuple[int, int, int]]) -> list[str]:
+    """The screen has 65,536 colours, so each is a little off."""
+    pixels = Image.open(picture).convert("RGB")
+    seen = {place: pixels.getpixel(place) for place in colors}
+    return [
+        f"the last picture has {seen[place]} at {place}, not {color}"
+        for place, color in colors.items()
+        if max(abs(a - b) for a, b in zip(seen[place], color, strict=True)) > 8
+    ]
 
 
 def main() -> None:

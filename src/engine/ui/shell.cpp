@@ -68,6 +68,7 @@ void Shell::resize(int width, int height, int banner_height, bool full_screen) {
   toolbar_.layout(width, banner_height, full_screen);
   find_bar_.layout(width, banner_height);
   navigation_.layout(width, height);
+  choose_tab(); // an open tile has no room for the tabs, the whole screen has
   keyboard_.layout(width, height);
   list_.layout(width, page_top(), height);
   menu_.layout(width, height);
@@ -188,9 +189,13 @@ void Shell::set_page(const std::string &url, const std::string &title, bool can_
                      bool saved) {
   change_page_area([&] {
     toolbar_.set_page(url, title, can_go_back, saved);
-    bool has_room = height_ - banner_height_ >= MIN_HEIGHT_FOR_NAVIGATION;
-    navigation_.set_active(has_room ? home_tab_of(url) : HomeTab::None);
+    choose_tab();
   });
+}
+
+void Shell::choose_tab() {
+  bool has_room = height_ - banner_height_ >= MIN_HEIGHT_FOR_NAVIGATION;
+  navigation_.set_active(has_room ? home_tab_of(toolbar_.url()) : HomeTab::None);
 }
 
 void Shell::set_site_app(const std::string &name, const std::string &home_url) {

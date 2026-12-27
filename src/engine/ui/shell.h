@@ -161,6 +161,9 @@ private:
     BesideMenu, // which only closes it
   };
 
+  // The bar with the tabs belongs to the home page, if there is room for it.
+  void choose_tab();
+
   int panel_top() const;
   bool hides_toolbar() const;
   bool toolbar_is_visible() const;
