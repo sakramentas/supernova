@@ -34,15 +34,50 @@ export class ImageData {
   }
 }
 
+/** What createLinearGradient() and createRadialGradient() return. canvas.cpp reads its text. */
+class CanvasGradient {
+  #text;
+  constructor(kind, numbers) {
+    this.#text = `${kind} ${numbers.map(number => +number || 0).join(' ')}`;
+  }
+  addColorStop(offset, color) {
+    if (!(offset >= 0 && offset <= 1))
+      throw createDomException('IndexSizeError', 'Invalid color stop');
+    this.#text += `|${+offset} ${color}`;
+  }
+  toString() {
+    return this.#text;
+  }
+}
+
+const LINE_CAPS = ['butt', 'round', 'square'];
+const LINE_JOINS = ['miter', 'round', 'bevel'];
+const MAX_DASHES = 6;
+
 const defaults = () => ({
   fillStyle: '#000000',
   strokeStyle: '#000000',
   globalAlpha: 1,
   lineWidth: 1,
+  lineCap: 'butt',
+  lineJoin: 'miter',
+  miterLimit: 10,
+  lineDashOffset: 0,
   font: '10px sans-serif',
   textAlign: 'start',
   textBaseline: 'alphabetic',
 });
+
+/** Properties with numbers: which values they accept. Others change nothing, as the standard says. */
+const accepts = {
+  globalAlpha: value => value >= 0 && value <= 1,
+  lineWidth: value => value > 0 && value <= 1024,
+  miterLimit: value => value > 0 && value <= 1024,
+  lineDashOffset: value => Math.abs(value) <= 16384,
+  lineCap: value => LINE_CAPS.includes(value),
+  lineJoin: value => LINE_JOINS.includes(value),
+};
+const NUMBERS = ['globalAlpha', 'lineWidth', 'miterLimit', 'lineDashOffset'];
 const allocate = state => {
   const { width, height } = state.canvas;
   if (state.width === width && state.height === height) return state.active;
@@ -50,6 +85,7 @@ const allocate = state => {
   state.height = height;
   state.stack = [];
   state.style = defaults();
+  state.dashes = [];
   state.active = native.canvas(state.id, 'reset', [width, height], '', null, 1, 1);
   if (!state.active) native.canvas(state.id, 'release', [], '', null, 1, 1);
   return state.active;
@@ -63,13 +99,23 @@ const issue = (ctx, op, values = [], bytes = null, source = '') => {
     state.id,
     op,
     values,
-    op.startsWith('stroke') ? style.strokeStyle : style.fillStyle,
+    String(op.startsWith('stroke') ? style.strokeStyle : style.fillStyle),
     bytes,
     style.globalAlpha,
     style.lineWidth,
     source,
   );
 };
+
+const sendDashes = ctx => {
+  const { dashes, style } = states.get(ctx);
+  issue(ctx, 'dash', [style.lineDashOffset, dashes.length, ...dashes]);
+};
+const sendLineEnds = ctx => {
+  const { lineCap, lineJoin, miterLimit } = states.get(ctx).style;
+  issue(ctx, 'ends', [LINE_CAPS.indexOf(lineCap), LINE_JOINS.indexOf(lineJoin), miterLimit]);
+};
+const isEvenOdd = rule => +(rule === 'evenodd');
 
 const fontArgs = font => {
   const size = +(/([0-9]+)(?:[.][0-9]+)?px/.exec(font)?.[1] || 10);
@@ -108,20 +154,81 @@ class CanvasRenderingContext2D {
   arc(x, y, r, start, end, ccw = false) {
     issue(this, 'arc', [x, y, r, start, end, +ccw]);
   }
+  arcTo(x1, y1, x2, y2, radius) {
+    issue(this, 'corner', [x1, y1, x2, y2, radius]);
+  }
+  ellipse(x, y, radiusX, radiusY, rotation, start, end, ccw = false) {
+    const whole = 2 * Math.PI;
+    let sweep = end - start;
+    if (ccw) sweep = sweep <= -whole ? -whole : -(((-sweep % whole) + whole) % whole);
+    else sweep = sweep >= whole ? whole : ((sweep % whole) + whole) % whole;
+    const [c, s] = [Math.cos(rotation), Math.sin(rotation)];
+    // A point of the unit circle, on the ellipse
+    const place = (px, py) => {
+      const [ex, ey] = [px * radiusX, py * radiusY];
+      return [x + ex * c - ey * s, y + ex * s + ey * c];
+    };
+    this.lineTo(...place(Math.cos(start), Math.sin(start)));
+    const parts = Math.ceil(Math.abs(sweep) / (Math.PI / 2));
+    const step = sweep / parts;
+    const reach = (4 / 3) * Math.tan(step / 4);
+    for (let i = 0; i < parts; i++) {
+      const [a, b] = [start + i * step, start + (i + 1) * step];
+      const [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)];
+      this.bezierCurveTo(
+        ...place(ca - reach * sa, sa + reach * ca),
+        ...place(cb + reach * sb, sb - reach * cb),
+        ...place(cb, sb),
+      );
+    }
+  }
+  /** radii: one, or a list of up to four, clockwise from the upper left */
+  roundRect(x, y, w, h, radii = 0) {
+    const list = (Array.isArray(radii) ? radii : [radii]).map(radius => +(radius?.x ?? radius));
+    const [a = 0, b = a, c = a, d = b] = list;
+    const scale = Math.min(1, ...[a + b, c + d].map(r => w / r), ...[a + d, b + c].map(r => h / r));
+    const [tl, tr, br, bl] = [a, b, c, d].map(radius => radius * scale);
+    this.moveTo(x + tl, y);
+    this.arcTo(x + w, y, x + w, y + h, tr);
+    this.arcTo(x + w, y + h, x, y + h, br);
+    this.arcTo(x, y + h, x, y, bl);
+    this.arcTo(x, y, x + w, y, tl);
+    this.closePath();
+  }
   quadraticCurveTo(...args) {
     issue(this, 'quad', args);
   }
   bezierCurveTo(...args) {
     issue(this, 'cubic', args);
   }
-  fill() {
-    issue(this, 'fill');
+  setLineDash(dashes) {
+    const list = Array.from(dashes, Number);
+    if (!list.every(length => length >= 0)) return;
+    const state = states.get(this);
+    allocate(state);
+    state.dashes = (list.length % 2 ? [...list, ...list] : list).slice(0, MAX_DASHES);
+    sendDashes(this);
+  }
+  getLineDash() {
+    return [...states.get(this).dashes];
+  }
+  createLinearGradient(...numbers) {
+    return new CanvasGradient('linear', numbers.slice(0, 4));
+  }
+  createRadialGradient(...numbers) {
+    return new CanvasGradient('radial', numbers.slice(0, 6));
+  }
+  createPattern() {
+    return null; // as for an image that is not there
+  }
+  fill(rule) {
+    issue(this, 'fill', [isEvenOdd(rule)]);
   }
   stroke() {
     issue(this, 'stroke');
   }
-  clip() {
-    issue(this, 'clip');
+  clip(rule) {
+    issue(this, 'clip', [isEvenOdd(rule)]);
   }
   fillRect(x, y, w, h) {
     issue(this, 'fillRect', [x, y, w, h]);
@@ -154,11 +261,11 @@ class CanvasRenderingContext2D {
   }
   save() {
     const state = states.get(this);
-    if (issue(this, 'save')) state.stack.push({ ...state.style });
+    if (issue(this, 'save')) state.stack.push([{ ...state.style }, state.dashes]);
   }
   restore() {
     const state = states.get(this);
-    if (issue(this, 'restore')) state.style = state.stack.pop();
+    if (issue(this, 'restore')) [state.style, state.dashes] = state.stack.pop();
   }
   measureText(text) {
     const [width, ascent, descent] = native.measureText(String(text), ...fontArgs(this.font)) || [
@@ -214,10 +321,13 @@ for (const key of Object.keys(defaults())) {
     set(value) {
       const state = states.get(this);
       allocate(state);
-      if (key === 'globalAlpha' && !(value >= 0 && value <= 1)) return;
-      if (key === 'lineWidth' && !(value > 0 && value <= 1024)) return;
-      state.style[key] =
-        key === 'lineWidth' || key === 'globalAlpha' ? Number(value) : String(value);
+      if (value === null || value === undefined) return;
+      const isGradient = value instanceof CanvasGradient && /^(fill|stroke)Style$/.test(key);
+      if (!isGradient) value = NUMBERS.includes(key) ? Number(value) : String(value);
+      if (accepts[key] && !accepts[key](value)) return;
+      state.style[key] = value;
+      if (key === 'lineDashOffset') sendDashes(this);
+      if (/^(lineCap|lineJoin|miterLimit)$/.test(key)) sendLineEnds(this);
     },
   });
 }
@@ -230,6 +340,7 @@ export const canvasId = canvas => {
 export const installCanvas = () => {
   globalThis.ImageData = ImageData;
   globalThis.CanvasRenderingContext2D = CanvasRenderingContext2D;
+  globalThis.CanvasGradient = CanvasGradient;
   const prototype = globalThis.HTMLCanvasElement.prototype;
   for (const [key, fallback] of [
     ['width', 300],

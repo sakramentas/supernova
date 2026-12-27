@@ -71,6 +71,68 @@ bool reset(CanvasSurface &slot, int id, int width, int height) {
   return true;
 }
 
+// "linear x0 y0 x1 y1|offset color|..." or "radial x0 y0 r0 x1 y1 r1|offset color|...", see
+// CanvasGradient in dom/canvas.js. Everything else is a plain color.
+bool set_paint(plutovg_canvas_t *context, const char *paint) {
+  const bool is_linear = !strncmp(paint, "linear ", 7);
+  if (!is_linear && strncmp(paint, "radial ", 7) != 0) {
+    plutovg_color_t color;
+    if (plutovg_color_parse(&color, paint, -1) <= 0) {
+      return false;
+    }
+    plutovg_canvas_set_color(context, &color);
+    return true;
+  }
+  constexpr int MAX_STOPS = 16;
+  float v[6] = {};
+  char *rest = const_cast<char *>(paint) + 7;
+  for (int i = 0; i < (is_linear ? 4 : 6); ++i) {
+    v[i] = strtof(rest, &rest);
+  }
+  plutovg_gradient_stop_t stops[MAX_STOPS];
+  int count = 0;
+  while (*rest == '|' && count < MAX_STOPS) {
+    plutovg_gradient_stop_t &stop = stops[count++];
+    stop.offset = strtof(rest + 1, &rest);
+    rest += *rest == ' ';
+    const char *end = strchr(rest, '|');
+    const int length = (int)(end ? end - rest : strlen(rest));
+    if (plutovg_color_parse(&stop.color, rest, length) <= 0) {
+      return false;
+    }
+    rest += length;
+  }
+  if (!count) {
+    return false;
+  }
+  if (is_linear) {
+    plutovg_canvas_set_linear_gradient(context, v[0], v[1], v[2], v[3], PLUTOVG_SPREAD_METHOD_PAD,
+                                       stops, count, nullptr);
+  } else {
+    plutovg_canvas_set_radial_gradient(context, v[3], v[4], v[5], v[0], v[1], v[2],
+                                       PLUTOVG_SPREAD_METHOD_PAD, stops, count, nullptr);
+  }
+  return true;
+}
+
+// The arc that joins two lines: from the current point to (x1, y1), and from there to (x2, y2).
+void arc_between(plutovg_canvas_t *context, float x1, float y1, float x2, float y2, float radius) {
+  float x0, y0;
+  plutovg_canvas_get_current_point(context, &x0, &y0);
+  const float in_x = x0 - x1, in_y = y0 - y1, out_x = x2 - x1, out_y = y2 - y1;
+  const float in = hypotf(in_x, in_y), out = hypotf(out_x, out_y);
+  const float cross = in_x * out_y - in_y * out_x;
+  if (in * out == 0 || radius <= 0 || fabsf(cross) < 1e-4f * in * out) {
+    plutovg_canvas_line_to(context, x1, y1); // the lines have no corner
+    return;
+  }
+  const float cosine = std::clamp((in_x * out_x + in_y * out_y) / (in * out), -1.f, 1.f);
+  const float reach = radius / tanf(acosf(cosine) / 2);
+  plutovg_canvas_line_to(context, x1 + in_x / in * reach, y1 + in_y / in * reach);
+  plutovg_canvas_arc_to(context, radius, radius, 0, false, cross < 0, x1 + out_x / out * reach,
+                        y1 + out_y / out * reach);
+}
+
 bool valid(const plutovg_matrix_t &m) {
   return fabsf(m.a) <= 64 && fabsf(m.b) <= 64 && fabsf(m.c) <= 64 && fabsf(m.d) <= 64 &&
          fabsf(m.e) <= 16384 && fabsf(m.f) <= 16384;
@@ -131,6 +193,7 @@ CanvasResult ImageStore::canvas(int id, const char *op, const float *v, const ch
 
   auto *ctx = slot->context.get();
   auto &image = slot->image;
+  const auto fill_rule = v[0] == 1 ? PLUTOVG_FILL_RULE_EVEN_ODD : PLUTOVG_FILL_RULE_NON_ZERO;
   if (is("copy")) {
     // A network image may be displayed, but never exposes pixels without CORS verification.
     const Image *input = nullptr;
@@ -207,21 +270,29 @@ CanvasResult ImageStore::canvas(int id, const char *op, const float *v, const ch
     plutovg_canvas_set_matrix(ctx, &m);
     return R::Done;
   } else if (is("clip")) {
+    plutovg_canvas_set_fill_rule(ctx, fill_rule);
     plutovg_canvas_clip_preserve(ctx);
+    return R::Done;
+  } else if (is("dash")) {
+    plutovg_canvas_set_dash(ctx, v[0], v + 2, std::clamp((int)v[1], 0, 6));
+    return R::Done;
+  } else if (is("ends")) {
+    plutovg_canvas_set_line_cap(ctx, (plutovg_line_cap_t)std::clamp((int)v[0], 0, 2));
+    plutovg_canvas_set_line_join(ctx, (plutovg_line_join_t)std::clamp((int)v[1], 0, 2));
+    plutovg_canvas_set_miter_limit(ctx, v[2]);
     return R::Done;
   } else if (is("fill") || is("stroke") || is("fillRect") || is("strokeRect") || is("clear") ||
              is("fillText") || is("strokeText")) {
-    plutovg_color_t paint = {};
     const bool clear = is("clear");
-    if (!clear && plutovg_color_parse(&paint, color, -1) <= 0) {
+    if (!set_paint(ctx, clear ? "transparent" : color)) {
       return R::Error;
     }
-    plutovg_canvas_set_color(ctx, &paint);
     plutovg_canvas_set_opacity(ctx, clear ? 1 : opacity);
     plutovg_canvas_set_line_width(ctx, line_width);
     if (clear) {
       plutovg_canvas_set_operator(ctx, PLUTOVG_OPERATOR_SRC);
     }
+    plutovg_canvas_set_fill_rule(ctx, is("fill") ? fill_rule : PLUTOVG_FILL_RULE_NON_ZERO);
     if (is("fill")) {
       plutovg_canvas_fill_preserve(ctx);
     } else if (is("stroke")) {
@@ -256,7 +327,10 @@ CanvasResult ImageStore::canvas(int id, const char *op, const float *v, const ch
     if (slot->segments >= 4096) {
       return R::Error;
     }
-    ++slot->segments;
+    const bool is_first = slot->segments++ == 0;
+    if (is_first && (is("line") || is("quad") || is("cubic") || is("corner"))) {
+      plutovg_canvas_move_to(ctx, v[0], v[1]); // else it would begin in the corner of the canvas
+    }
     if (is("move")) {
       plutovg_canvas_move_to(ctx, v[0], v[1]);
     } else if (is("line")) {
@@ -267,6 +341,8 @@ CanvasResult ImageStore::canvas(int id, const char *op, const float *v, const ch
       plutovg_canvas_rect(ctx, v[0], v[1], v[2], v[3]);
     } else if (is("arc") && v[2] >= 0) {
       plutovg_canvas_arc(ctx, v[0], v[1], v[2], v[3], v[4], v[5] != 0);
+    } else if (is("corner")) {
+      arc_between(ctx, v[0], v[1], v[2], v[3], v[4]);
     } else if (is("quad")) {
       plutovg_canvas_quad_to(ctx, v[0], v[1], v[2], v[3]);
     } else if (is("cubic")) {

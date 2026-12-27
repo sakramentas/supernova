@@ -96,3 +96,74 @@ test('a network image prevents pixel reads, including through a second canvas', 
   );
   assert.deepEqual(pageLog, ['SecurityError'], log);
 });
+
+test('gradients, dashes, rounded shapes and the even-odd rule', async () => {
+  const { pageLog, log } = await visit(
+    `<canvas id=c width=100 height=100></canvas><script>
+    const g = c.getContext('2d');
+    const read = (x, y) => [...g.getImageData(x, y, 1, 1).data].join();
+    const fresh = () => { c.width = 100; };
+
+    const across = g.createLinearGradient(0, 0, 100, 0);
+    across.addColorStop(0, '#f00');
+    across.addColorStop(1, 'rgb(0, 0, 255)');
+    g.fillStyle = across;
+    g.fillRect(0, 0, 100, 100);
+    const redness = x => {
+      const [red, , blue] = g.getImageData(x, 50, 1, 1).data;
+      return red - blue;
+    };
+    console.log('gradient', redness(0) > 240, Math.abs(redness(50)) < 12, redness(99) < -240);
+
+    fresh();
+    g.lineWidth = 10;
+    g.setLineDash([20, 10, 5]);
+    g.lineDashOffset = 0;
+    console.log('dashes', g.getLineDash().join(), g.lineDashOffset);
+    g.setLineDash([20, 20]);
+    g.save();
+    g.setLineDash([]);
+    g.restore();
+    g.moveTo(0, 50);
+    g.lineTo(100, 50);
+    g.stroke();
+    console.log('dash and gap', read(10, 50), read(30, 50), read(50, 50));
+
+    fresh();
+    g.beginPath();
+    g.rect(0, 0, 100, 100);
+    g.rect(25, 25, 50, 50);
+    g.fill('evenodd');
+    console.log('hole', read(5, 5), read(50, 50));
+
+    fresh();
+    g.beginPath();
+    g.roundRect(0, 0, 100, 100, 40);
+    g.fill();
+    console.log('round corner', read(2, 2), read(97, 97), read(50, 2), read(2, 50));
+
+    fresh();
+    g.beginPath();
+    g.ellipse(50, 50, 40, 20, 0, 0, Math.PI);
+    g.stroke();
+    console.log('half an ellipse, no line from the corner', read(20, 20), read(50, 70) !== '0,0,0,0');
+
+    g.fillStyle = null;
+    g.lineCap = 'nonsense';
+    console.log('kept', g.fillStyle, g.lineCap, g.createPattern());
+    </script>`,
+  );
+  assert.deepEqual(
+    pageLog,
+    [
+      'gradient true true true',
+      'dashes 20,10,5,20,10,5 0',
+      'dash and gap 0,0,0,255 0,0,0,0 0,0,0,255',
+      'hole 0,0,0,255 0,0,0,0',
+      'round corner 0,0,0,0 0,0,0,0 0,0,0,255 0,0,0,255',
+      'half an ellipse, no line from the corner 0,0,0,0 true',
+      'kept #000000 butt null',
+    ],
+    log,
+  );
+});
