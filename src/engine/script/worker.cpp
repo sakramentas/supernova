@@ -8,7 +8,10 @@ namespace {
 constexpr unsigned MAX_BYTES = 6 << 20;
 constexpr unsigned MAX_SCRIPT = 1 << 20;
 constexpr unsigned MAX_MESSAGE = 256 << 10;
-constexpr int MAX_JOBS = 64;
+
+// A worker shares the engine's thread: while it works, the page stands still, as it does for one of
+// its own scripts. Whoever ends it too early leaves the page without the answer it waits for.
+constexpr unsigned MAX_TURN_MS = 2000;
 
 // Only data produced immediately above by this VM crosses the boundary. No external byte
 // streams, bytecode, pointers or shared memory. Preserve typed arrays, aliases and cycles.
@@ -52,7 +55,7 @@ JSValue copy_worker_message(JSContext *context, JSValueConst, int, JSValueConst 
 
 int ScriptWorker::interrupt(JSContext *, void *opaque) {
   const auto &worker = *static_cast<ScriptWorker *>(opaque);
-  return worker.engine_->host.ticks() - worker.start_ >= worker.budget_ ||
+  return worker.engine_->host.ticks() - worker.start_ >= MAX_TURN_MS ||
          worker.engine_->work_limit.is_over();
 }
 
@@ -71,7 +74,6 @@ JSValue ScriptWorker::step(JSContext *page, Engine &engine, int number, JSValueC
                            const char *bootstrap, size_t length) {
   engine_ = &engine;
   start_ = engine.host.ticks();
-  budget_ = bootstrap ? 120 : 16;
   if (bootstrap) {
     if (runtime_ || !(runtime_ = JS_NewRuntime())) {
       return JS_NULL;
@@ -116,7 +118,16 @@ JSValue ScriptWorker::exchange(JSContext *page, JSValueConst input, const char *
     const JsValue loaded(
         context_, JS_Eval(context_, source.c_str(), source.size(), "worker", JS_EVAL_TYPE_GLOBAL));
     if (loaded.is_exception()) {
-      return JS_NULL;
+      // As in every browser, the page hears of the error and the worker lives on.
+      const JsValue error(context_, JS_GetException(context_));
+      if (JS_IsUncatchableError(error.get())) {
+        return JS_NULL;
+      }
+      JSValue report[] = {JS_UNDEFINED, error.get()};
+      const JsValue told(context_, JS_Call(context_, dispatch_, JS_UNDEFINED, 2, report));
+      if (told.is_exception()) {
+        return JS_NULL;
+      }
     }
   } else {
     const JsValue message(context_, copy_value(page, context_, input));
@@ -129,9 +140,9 @@ JSValue ScriptWorker::exchange(JSContext *page, JSValueConst input, const char *
       return JS_NULL;
     }
   }
-  for (int n = 0; JS_IsJobPending(runtime_); n++) {
+  while (JS_IsJobPending(runtime_)) {
     JSContext *job = nullptr;
-    if (n == MAX_JOBS || interrupt(context_, this) || JS_ExecutePendingJob(runtime_, &job) < 0) {
+    if (interrupt(context_, this) || JS_ExecutePendingJob(runtime_, &job) < 0) {
       return JS_NULL;
     }
   }

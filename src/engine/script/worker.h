@@ -19,7 +19,6 @@ private:
   JSValue dispatch_ = JS_UNDEFINED;
   Engine *engine_ = nullptr;
   unsigned start_ = 0;
-  unsigned budget_ = 0;
   static int interrupt(JSContext *, void *);
   JSValue exchange(JSContext *page, JSValueConst input, const char *bootstrap, size_t length);
 };

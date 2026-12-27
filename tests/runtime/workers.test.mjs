@@ -29,7 +29,7 @@ test('a runaway worker is stopped and a replacement can run', async () => {
    const paused=start("onmessage = () => postMessage(1)");
    stuck.onerror=()=>{console.log('stopped');start("postMessage(42)").onmessage=e=>console.log(e.data)};
  </script>`,
-    { steps: ['wait:360'] },
+    { steps: ['wait:3000'] },
   );
   assert.deepEqual(pageLog, ['stopped', '42'], log);
 });
@@ -66,4 +66,57 @@ test('same-origin classic worker waits for its script and rejects other origins 
     },
   );
   assert.deepEqual(pageLog.sort(), ['21', 'SecurityError', 'bad mime'], log);
+});
+
+/** Runs the code in a worker, sends it 21 and returns what the page then logs. */
+const askWorker = async (code, { wait = 400 } = {}) => {
+  const { pageLog } = await visit(
+    `<script>
+      const code = ${JSON.stringify(code)};
+      const worker = new Worker(URL.createObjectURL(new Blob([code])));
+      worker.onmessage = e => console.log(e.data);
+      worker.onerror = e => console.log('error', e.message);
+      worker.postMessage(21);
+    </script>`,
+    { steps: [`wait:${wait}`] },
+  );
+  return pageLog;
+};
+
+test('a worker finds what ordinary scripts expect around them', async () => {
+  const answer = 'onmessage = e => postMessage(e.data * 2);';
+  const cases = {
+    timers: 'onmessage = e => setTimeout(value => postMessage(value * 2), 5, e.data)',
+    interval: `let n = 0;
+      const id = setInterval(() => { if (++n === 3) { clearInterval(id); postMessage(42); } }, 10)`,
+    text: `const text = new TextDecoder().decode(new TextEncoder().encode('4\u20ac2'));
+      onmessage = () => postMessage(+text.replace('\u20ac', ''))`,
+    place: `if (!(self instanceof WorkerGlobalScope) || !location.href.startsWith('blob:')) throw 1;
+      if (!navigator.userAgent || typeof importScripts !== 'function') throw 2; ${answer}`,
+    clock: `if (!(performance.now() >= 0)) throw 1; ${answer}`,
+    listener: `addEventListener('message', { handleEvent: e => postMessage(e.data * 2) })`,
+    close: 'onmessage = e => { postMessage(e.data * 2); close(); }',
+    work: `onmessage = e => { const end = Date.now() + 100; while (Date.now() < end); postMessage(42); }`,
+  };
+  const entries = Object.entries(cases);
+  const answers = await Promise.all(entries.map(([, code]) => askWorker(code)));
+  const byName = Object.fromEntries(entries.map(([name], i) => [name, answers[i]]));
+  assert.deepEqual(byName, Object.fromEntries(entries.map(([name]) => [name, ['42']])));
+});
+
+test('the page hears of an error in a worker, which lives on; its console is in the log', async () => {
+  assert.deepEqual(
+    await askWorker(
+      `onmessage = () => { setTimeout(() => postMessage('alive'), 5); throw Error('no') }`,
+    ),
+    ['error no', 'alive'],
+  );
+  assert.deepEqual(await askWorker(`setTimeout(() => postMessage('alive'), 5); undefinedName()`), [
+    'error undefinedName is not defined',
+    'alive',
+  ]);
+  const { log } = await visit(
+    `<script>new Worker(URL.createObjectURL(new Blob(["console.log('hello', { a: 1 })"])))</script>`,
+  );
+  assert.match(log, /\[page worker\] hello {"a":1}/);
 });

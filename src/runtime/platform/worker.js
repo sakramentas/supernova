@@ -9,51 +9,63 @@ import { URL } from '../net/url.js';
 import { request } from '../net/requests.js';
 import { objectFor } from '../net/object-urls.js';
 import { createDomException } from './dom-exception.js';
-import { runLater } from './timers.js';
+import { navigator } from './navigator.js';
+import { clearTimer, runLater, setTimeout } from './timers.js';
+import workerScope from './worker-scope.js?text';
 
-const bootstrap = `(() => {
-  const listeners = new Set(), pending = [];
-  const snapshot = globalThis.copyMessage;
-  delete globalThis.copyMessage;
-  globalThis.self = globalThis;
-  globalThis.onmessage = null;
-  globalThis.addEventListener = (name, fn) => { if (name === 'message') listeners.add(fn); };
-  globalThis.removeEventListener = (name, fn) => { if (name === 'message') listeners.delete(fn); };
-  globalThis.postMessage = (data, transfer) => {
-    if (pending.length >= 64) throw new RangeError('Too many messages');
-    const list = Array.from(transfer?.transfer ?? transfer ?? []);
-    if (list.length > 64 || new Set(list).size !== list.length || list.some(v => !(v instanceof ArrayBuffer)))
-      throw new TypeError('Expected unique ArrayBuffers');
-    pending.push(snapshot(data, list));
-  };
-  return input => {
-    if (input === undefined) return pending.splice(0);
-    const event = { data: input.data, type: 'message', target: self };
-    if (typeof self.onmessage === 'function') self.onmessage(event);
-    for (const listener of listeners) listener.call(self, event);
-  };
-})()`;
+const PARTS_OF_LOCATION = [
+  'href',
+  'origin',
+  'protocol',
+  'host',
+  'hostname',
+  'port',
+  'pathname',
+  'search',
+  'hash',
+];
 
 let lastId = 0;
 const states = new WeakMap();
 
+/** The script that runs before that of the page. Its value is the function for turns. */
+const bootstrapFor = url => {
+  const location = Object.fromEntries(PARTS_OF_LOCATION.map(part => [part, url[part]]));
+  const { userAgent, platform, language, languages, onLine, hardwareConcurrency } = navigator;
+  const forWorker = { userAgent, platform, language, languages, onLine, hardwareConcurrency };
+  return `${workerScope};prepareWorker(${JSON.stringify(location)},${JSON.stringify(forWorker)})`;
+};
+
+/** One turn of a worker: it starts, receives a message, or looks at its timers. */
 const step = (worker, state) => {
   if (!states.has(worker)) return;
-  const first = state.source !== null;
-  const input = first ? state.source : state.queue.shift();
+  clearTimer(state.timer);
+  const isFirst = state.source !== null;
+  const input = isFirst ? state.source : (state.queue.shift() ?? {});
   state.source = null;
-  const output = native.workerTurn(state.id, input, first ? bootstrap : null);
-  if (output === null) {
+  const bootstrap = isFirst ? bootstrapFor(state.url) : null;
+  const answer = native.workerTurn(state.id, input, bootstrap);
+  if (answer === null) {
     worker.terminate();
     fireAtObject(worker, 'error', { message: 'Worker failed or reached its resource limit' });
     return;
   }
-  for (const data of output) {
+  for (const line of answer.logs) native.log('[page worker] ' + line);
+  for (const message of answer.errors) {
+    native.log('[page worker error] ' + message);
+    fireAtObject(worker, 'error', { message });
+  }
+  for (const data of answer.messages) {
     if (!states.has(worker)) return;
     fireAtObject(worker, 'message', { data });
   }
+  if (answer.isClosed) worker.terminate();
+  if (!states.has(worker)) return;
   state.scheduled = false;
   if (state.queue.length) schedule(worker, state);
+  else if (answer.wait !== null) {
+    state.timer = setTimeout(() => schedule(worker, state), answer.wait);
+  }
 };
 
 const schedule = (worker, state) => {
@@ -108,6 +120,8 @@ export class Worker extends EventTarget {
       source: blob ? native.decodeUtf8(blob._bytes) : null,
       queue: [],
       scheduled: !blob,
+      timer: 0,
+      url: target,
     };
     states.set(this, state);
     if (blob) schedule(this, state);
@@ -138,6 +152,7 @@ export class Worker extends EventTarget {
     const state = states.get(this);
     if (state) {
       states.delete(this);
+      clearTimer(state.timer);
       native.workerTurn(state.id, null, null);
     }
   }
