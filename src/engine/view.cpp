@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include <litehtml/render_item.h>
+#include <litehtml/el_text.h>
 #include "image_fit.h" // from litehtml's sources
 
 #include "engine/render/drawing.h"
@@ -49,6 +50,8 @@ void View::set_html(const char *html, unsigned size) {
   videos_.clear();
   wanted_images.clear();
   node_count = 0;
+  layers_.clear();
+  painter_.set_pass(nullptr);
   has_fixed_elements_ = false;
   bands_.page_changed();
   document_zoom_ = zoom_;
@@ -63,8 +66,9 @@ void View::set_html(const char *html, unsigned size) {
 
 void View::register_elements(const element::ptr &element) {
   node_count++;
-  // Not position:sticky, since litehtml lets it scroll away with the page.
-  if (element->css().get_position() == element_position_fixed) {
+  layers_.consider(element);
+  if (element->css().get_position() == element_position_fixed ||
+      element->css().get_position() == element_position_sticky) {
     has_fixed_elements_ = true;
   }
   if (const char *node = element->get_attr("data-n")) {
@@ -115,6 +119,7 @@ void View::layout() {
     return;
   }
   layout_was_stopped = false;
+  layers_.scroll(0);
   doc_->render(width);
   layout_is_incomplete_ = layout_was_stopped;
   for (const auto &[node, top] : inner_scroll_tops_) {
@@ -124,20 +129,58 @@ void View::layout() {
     }
   }
   inner_scroll_tops_.clear();
+  layers_.layout(width, height, scroll_top);
   finder_.set_document(doc_->root());
   bands_.page_changed();
   scroll_to(scroll_top); // the page may have become shorter
   return_to_middle();
 }
 
-void View::set_image(const std::string &url, const void *data, unsigned size) {
+View::Change View::replace_words(const std::vector<std::pair<int, std::string>> &words) {
+  if (!doc_ || layout_is_incomplete_ || finder_.is_active()) {
+    return Change::Snapshot;
+  }
+  std::vector<el_text *> destinations;
+  destinations.reserve(words.size());
+  for (const auto &[node, word] : words) {
+    auto parent = find_element(node);
+    if (!parent || parent->children().size() != 1 || word.empty() || word.size() > 64) {
+      return Change::Snapshot;
+    }
+    auto *text = dynamic_cast<el_text *>(parent->children().front().get());
+    if (!text || !text->get_render_item() || !text->rendered_text()) {
+      return Change::Snapshot;
+    }
+    const auto &old = *text->rendered_text();
+    constexpr const char *ALNUM = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    if (old.empty() || old.find_first_not_of(ALNUM) != std::string::npos ||
+        word.find_first_not_of(ALNUM) != std::string::npos) {
+      return Change::Snapshot;
+    }
+    destinations.push_back(text);
+  }
+  // Validation precedes the first write. A failed transaction leaves the old tree untouched.
+  bool resize = false;
+  for (size_t i = 0; i < words.size(); ++i) {
+    resize |= destinations[i]->replace_word(words[i].second);
+  }
+  layers_.invalidate();
+  bands_.page_changed();
+  if (resize) {
+    doc_->invalidate_layout_cache();
+  }
+  return resize ? Change::Layout : Change::Paint;
+}
+
+bool View::set_image(const std::string &url, const void *data, unsigned size) {
   if (!images_.add(url, data, size)) {
-    return;
+    return false;
   }
   bands_.page_changed();
   if (doc_) {
     doc_->invalidate_layout_cache();
   }
+  return true;
 }
 
 // ---- scrolling and touch ----
@@ -150,6 +193,7 @@ void View::scroll_to(float y) {
     times_scrolled++;
   }
   painter_.set_scroll_top(scroll_top);
+  layers_.scroll(scroll_top);
 }
 
 bool View::scroll_by(float x, float y, float dy) {
@@ -159,6 +203,7 @@ bool View::scroll_by(float x, float y, float dy) {
   const scroll_values moved = doc_->on_scroll(0, dy, x, y + scroll_top, x, y);
   if ((float)moved.dy != 0) {
     finder_.content_moved();
+    layers_.invalidate();
     bands_.page_changed();
     times_scrolled++;
     return true;
@@ -296,11 +341,16 @@ bool View::paint(unsigned short *out, unsigned stride, int lines, int *from, int
     return false;
   }
   const int top = (int)scroll_top;
-  if (has_fixed_elements_ && top != shown_top_) {
+  painter_.set_page(doc_.get(), scroll_top);
+  if (layers_.prepare(painter_, !finder_.is_active())) {
+    invalidate();
+    bands_.page_changed();
+  }
+  painter_.set_pass(layers_.pass());
+  if (has_fixed_elements_ && !layers_.independent() && top != shown_top_) {
     bands_.page_changed(); // what stays in its place in the window moves over the page
   }
   std::vector<int> drawn;
-  painter_.set_page(doc_.get(), scroll_top);
   bands_drawn += bands_.update(top / BAND_LINES, band_end(top + lines), &drawn);
 
   int first_new = lines;
@@ -328,10 +378,11 @@ void View::copy_lines(unsigned short *out, unsigned stride, int from, int to) {
       memcpy(out + (size_t)y * stride, line, (size_t)width * sizeof *line);
     }
   }
+  layers_.composite(out, stride, std::max(0, from), std::min(to, shown_lines_));
 }
 
 bool View::paint_ahead() {
-  if (!doc_ || has_fixed_elements_) {
+  if (!doc_ || (has_fixed_elements_ && !layers_.independent())) {
     return false; // with fixed elements the bands would be outdated with the next step
   }
   const int BANDS_PER_CALL = 4;
@@ -373,7 +424,9 @@ int View::count_wrong_pixels(const unsigned short *pixels, unsigned stride, int 
   fresh.resize(width, bands_.capacity());
   const int top = (int)scroll_top;
   painter_.set_page(doc_.get(), scroll_top);
+  painter_.set_pass(nullptr);
   fresh.update(top / BAND_LINES, band_end(top + lines), nullptr);
+  painter_.set_pass(layers_.pass());
   int wrong_lines = 0;
   for (int y = 0; y < lines; y++) {
     const unsigned short *shown = pixels + (size_t)y * stride;

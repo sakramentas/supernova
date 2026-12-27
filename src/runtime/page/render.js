@@ -12,7 +12,12 @@
 import { END, NEXT, START, VALUE } from 'linkedom-symbols';
 import { native } from '../native.js';
 import { typedTextOf } from '../dom/form-fields.js';
-import { beginRendering, registerElement } from '../dom/node-numbers.js';
+import {
+  beginRendering,
+  registerElement,
+  existingNumberOf,
+  elementWithNumber,
+} from '../dom/node-numbers.js';
 import { absoluteUrl } from '../net/addresses.js';
 import { URL } from '../net/url.js';
 import { updateAddressBar } from './address-bar.js';
@@ -21,6 +26,7 @@ import { changes } from './changes.js';
 import { prepareStyleAttribute } from './css-text.js';
 import { renderDialog } from './dialogs.js';
 import { escapeHtml } from './escape-html.js';
+import { observeImage } from './images.js';
 import { loadLink } from './links.js';
 import { renderBackdrop } from './overlay.js';
 import { runAddedScript } from './scripts.js';
@@ -146,7 +152,13 @@ const writeOrdinaryElement = (html, element) => {
   const name = element.localName;
   if (name === 'dialog' && element.hasAttribute('data-modal')) html.push(renderBackdrop(0.5));
   html.push('<', name, ' data-n="', registerElement(element), '"');
-  writeAttributes(html, element);
+  if (name === 'img') {
+    const source = observeImage(element);
+    if (source) html.push(' src="', escapeHtml(source), '"');
+    writeAttributes(html, element, ['src', 'srcset', 'sizes']);
+  } else {
+    writeAttributes(html, element);
+  }
   if (element === page.focused) html.push(' data-focus="1"');
   html.push('>');
   if (VOID_ELEMENTS.has(name)) return false;
@@ -245,12 +257,35 @@ const loadAddedElements = () => {
   }
 };
 
+// A retained text update must preserve tokenization, attributes, generated content and the
+// set of renderable nodes. A single unsupported mutation sends the complete snapshot instead.
+const patchWords = leaves => {
+  if (!leaves || !leaves.length || !native.patchWords) return false;
+  const batch = [];
+  for (const parent of leaves) {
+    const id = existingNumberOf(parent);
+    const child = parent.firstChild;
+    if (
+      !id ||
+      elementWithNumber(id) !== parent ||
+      !parent.isConnected ||
+      child?.nodeType !== TEXT ||
+      child !== parent.lastChild ||
+      !/^[A-Za-z0-9]{1,64}$/.test(child[VALUE]) ||
+      !/^(span|div|b|p|em|strong|i|small|td|th|output|h[1-6])$/.test(parent.localName)
+    )
+      return false;
+    batch.push(id, child[VALUE]);
+  }
+  return native.patchWords(batch);
+};
+
 /** Hook renderDocument */
 export const renderIfChanged = () => {
   if (!page.document || isRenderingHeld()) return;
   loadAddedElements();
   if (!changes.dirty) return;
-  changes.dirty = false;
-  native.setDocument(renderDocument());
+  const leaves = changes.takeLeaves();
+  if (!patchWords(leaves)) native.setDocument(renderDocument());
   updateAddressBar();
 };

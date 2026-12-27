@@ -64,7 +64,12 @@ const touchDialog = element => {
 const press = (element, x, y) => {
   pressedElement = element;
   fire(element, 'pointerdown', eventPropertiesAt(x, y));
-  fire(element, 'touchstart', touchProperties(element, x, y, true));
+  const accepted = fire(element, 'touchstart', touchProperties(element, x, y, true));
+  if (!accepted) return true;
+  for (let node = element; node; node = node.parentElement) {
+    if (node.style?.touchAction === 'none') return true;
+  }
+  return false;
 };
 
 /** The finger has scrolled the page: it was no tap. */
@@ -89,14 +94,24 @@ const release = (element, x, y) => {
 
 /** Hook pointerEvent */
 export const receivePointer = (kind, number, x, y) => {
-  const element = elementWithNumber(number);
+  // A map may have replaced the original tile during a drag. Keep dispatching to the
+  // original target so that pointer and touch events describe a single gesture.
+  const element = kind === 'down' || isDialogOpen() ? elementWithNumber(number) : pressedElement;
   if (isDialogOpen()) {
     // The page behind the dialog feels nothing.
     if (kind === 'up' && element && isDialogControl(element)) touchDialog(element);
   } else if (!element) {
     if (kind === 'up') moveFocus(null);
   } else if (kind === 'down') {
-    press(element, x, y);
+    return press(element, x, y);
+  } else if (kind === 'move') {
+    fire(element, 'pointermove', eventPropertiesAt(x, y));
+    return !fire(element, 'touchmove', touchProperties(element, x, y, true));
+  } else if (kind === 'end') {
+    pressedElement = null;
+    isTouched = true;
+    fire(element, 'pointerup', { ...eventPropertiesAt(x, y), buttons: 0 });
+    fire(element, 'touchend', touchProperties(element, x, y, false));
   } else if (kind === 'cancel') {
     cancel(x, y);
   } else {

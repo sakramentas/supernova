@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 //
 // The members of `document` that linkedom does not have.
+import { DOMParser } from 'linkedom';
+import xpath from 'xpath';
 import { native } from '../native.js';
 import { isBuiltInUrl } from '../net/addresses.js';
 import { locationProperty } from '../page/navigation.js';
@@ -20,6 +22,37 @@ const write = html => {
 
 export const installDocumentMembers = () => {
   const document = page.document;
+  // An inert document for template parsing. It never enters the page loader or runs scripts.
+  const implementation = {
+    createHTMLDocument(title) {
+      const result = new DOMParser().parseFromString(
+        '<!doctype html><html><head></head><body></body></html>',
+        'text/html',
+      );
+      if (title !== undefined) {
+        const node = result.createElement('title');
+        node.textContent = String(title);
+        result.head.appendChild(node);
+      }
+      return result;
+    },
+  };
+  globalThis.XPathResult = xpath.XPathResult;
+  const createExpression = (source, resolver) => {
+    const ns = typeof resolver === 'function' ? { lookupNamespaceURI: resolver } : resolver;
+    const expression = xpath.createExpression(source, ns);
+    // linkedom gives HTML elements the XHTML namespace. Unprefixed HTML tests match these too.
+    expression.context.isHtml = true;
+    return expression;
+  };
+  defineMembers(globalThis.Document.prototype, {
+    implementation,
+    createExpression,
+    createNSResolver: xpath.createNSResolver,
+    evaluate(expression, context, resolver = null, type = 0, result = null) {
+      return createExpression(expression, resolver).evaluate(context, type, result);
+    },
+  });
   defineMembers(document, {
     get currentScript() {
       return currentScript();

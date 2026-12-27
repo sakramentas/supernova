@@ -16,7 +16,7 @@ struct DecodedImage {
   int height = 0;
 };
 
-// Decodes PNG, JPEG, GIF (its first picture), BMP... or SVG. WebP and AVIF cannot be read, and a
+// Decodes PNG, JPEG, still WebP, GIF (the first frame), BMP or SVG. AVIF is unsupported. A
 // picture with too many pixels is refused, because the unit's memory is not only ours.
 DecodedImage decode_image(const void *data, unsigned size);
 

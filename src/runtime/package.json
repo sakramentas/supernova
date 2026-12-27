@@ -6,7 +6,8 @@
     "test": "node --test '../../tests/runtime/*.test.mjs'"
   },
   "dependencies": {
-    "linkedom": "0.18.15"
+    "linkedom": "0.18.15",
+    "xpath": "0.1.0"
   },
   "devDependencies": {
     "esbuild": "0.28.2"

@@ -2,6 +2,9 @@
 #include "engine/engine.h"
 
 #include <algorithm>
+#ifndef __arm__
+#include <cstdlib>
+#endif
 #include <utility>
 
 #include "engine/address.h"
@@ -211,9 +214,7 @@ int Engine::tick() {
   }
   page_search.tick();
   navigation.update_progress();
-  if (touch_input.glide()) {
-    wait = 0;
-  }
+  wait = std::min(wait, touch_input.glide(now));
 
   video.update_controls(host.ticks());
   const bool is_idle = wait > MIN_TIME_TO_PAINT_AHEAD && !touch_input.is_down() &&
@@ -265,6 +266,12 @@ int Engine::run_timers(unsigned now) {
 }
 
 void Engine::stats(unsigned out[8]) const {
+#ifndef __arm__
+  if (getenv("TRACE_RENDER")) {
+    log_line(host, "[render] snapshots=%u words=%u layouts=%u bands=%u", page.snapshots,
+             page.word_commits, page.layouts, view.bands_drawn);
+  }
+#endif
   out[0] = script.time_spent_ms();
   out[1] = document.last_parse_ms();
   out[2] = document.last_layout_ms();
@@ -432,7 +439,10 @@ static const EngineApi API = {
       engine_for_scripts().resize(width, height, banner, full_screen);
     },
     /* hide */
-    [] { engine_for_scripts().input_panel.close_on_hide(); },
+    [] {
+      engine->touch_input.stop_glide();
+      engine_for_scripts().input_panel.close_on_hide();
+    },
     /* touch */
     [](int kind, int x, int y) { engine_for_scripts().touch_input.touch(kind, x, y); },
     /* tick */

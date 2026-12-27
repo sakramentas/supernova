@@ -22,6 +22,7 @@
 // Unless said otherwise all places are pixels of the window, with y = 0 at the page's upper edge
 // there, as litehtml gives them.
 #pragma once
+#include "engine/render/paint_pass.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -63,6 +64,11 @@ public:
   // Pixels of the window for one pixel of CSS. Lengths in style sheets have been multiplied by it
   // already; the sizes that are not from a style sheet are multiplied here.
   void set_zoom(float zoom) { zoom_ = zoom; }
+
+  void set_pass(const PaintPass *pass) { pass_ = pass; }
+
+  const uint32_t *draw_layer(const std::shared_ptr<litehtml::render_item> &item, float x, float y,
+                             int top, int lines);
 
   // ---- BandSource ----
   void measure_bands(int first, int last, std::vector<uint64_t> &hashes) override;
@@ -229,6 +235,7 @@ private:
   int width_ = 0;
   int height_ = 0;
   litehtml::document *document_ = nullptr;
+  const PaintPass *pass_ = nullptr;
   float scroll_top_ = 0;
   float zoom_ = 1;
 

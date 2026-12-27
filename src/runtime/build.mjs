@@ -49,7 +49,7 @@ const LINKEDOM_ADDITIONS = {
     ],
     [
       'export const moCallback = (element, parentNode) => {',
-      `__change.dirty = true;
+      `__change.child(element, parentNode);
        if (!parentNode && (element.localName === "script" || element.localName === "link")) {
          __change.added.push(element);
        }`,

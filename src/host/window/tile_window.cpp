@@ -17,8 +17,8 @@ void operator delete(void *, unsigned int) noexcept {}
 
 namespace {
 
-// The timer ticks every 10 ms. Every second tick is a beat, in which everything is done; in
-// between there is only time for the next picture of a video.
+// Housekeeping still runs every 20 ms. Frames can also be consumed on a Qt swap or on
+// the intervening tick, so presentation is independent of the housekeeping clock.
 constexpr int TICK_MS = 10;
 constexpr int BEATS_PER_SECOND = 50;
 
@@ -131,6 +131,27 @@ void TileWindow::frame_swapped() {
     ihu_log(L"[host] first frame");
   }
   frames_++;
+  const unsigned now = GetTickCount();
+  const unsigned gap = now - swapped_at_;
+  swapped_at_ = now;
+  if (!sample_frames_ || gap > 250) {
+    sample_frames_ = 1;
+    sample_start_ = now;
+    worst_gap_ = 0;
+  } else {
+    sample_frames_++;
+    if (gap > worst_gap_) {
+      worst_gap_ = gap;
+    }
+    if (now - sample_start_ >= 1000) {
+      ihu_log(L"[frames] %u swap intervals in %u ms, longest %u ms", sample_frames_ - 1,
+              now - sample_start_, worst_gap_);
+      sample_frames_ = 0;
+    }
+  }
+  if (app_frame_pending()) {
+    present_if_ready();
+  }
 }
 
 void TileWindow::touched(int kind, int x, int y) {
@@ -143,7 +164,7 @@ void TileWindow::timerEvent(QTimerEvent *) {
   watchdog_beat();
   is_half_beat_ = !is_half_beat_;
   if (is_half_beat_) {
-    show_due_video_picture();
+    present_if_ready();
     return;
   }
   check_settling_unit();
@@ -153,8 +174,8 @@ void TileWindow::timerEvent(QTimerEvent *) {
   }
 }
 
-void TileWindow::show_due_video_picture() {
-  if (visible_ && !waiting_beats_ && video_is_open() && screen_refresh()) {
+void TileWindow::present_if_ready() {
+  if (visible_ && !waiting_beats_ && (app_frame_pending() || video_is_open()) && screen_refresh()) {
     request_update();
   }
 }

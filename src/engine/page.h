@@ -49,6 +49,10 @@ struct Page {
 
   std::string new_html;
   bool has_new_html = false;
+  bool needs_reflow = false;
+  unsigned word_commits = 0;
+  unsigned snapshots = 0;
+  unsigned layouts = 0;
   /* The page was left at this place and is to return there as soon as it is long enough. In pixels
    * of CSS, since the zoom may be another one now. */
   float scroll_top_to_restore = 0;

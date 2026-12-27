@@ -262,7 +262,7 @@ void ScriptContext::log_error(const char *where, JSValueConst error) {
   /* Scripts may throw anything, also things without a stack. */
   const char *stack = stack_value.is_string() ? stack_text.c_str() : "";
 
-  log_line(engine_.host, "[js] %s: %s %.300s", where, message.c_str(), stack);
+  log_line(engine_.host, "[js] %.100s: %.200s %.300s", where, message.c_str(), stack);
   if (engine_.page.first_error.empty()) {
     engine_.page.first_error = error_for_page(message.c_str(), stack);
   }

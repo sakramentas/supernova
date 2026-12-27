@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "engine/touch_input.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 
@@ -34,6 +35,7 @@ void TouchInput::touch(int kind, int x, int y) {
   }
 
   if (kind == TOUCH_DOWN) {
+    stop_glide();
     if (shell_.touch(kind, x, y, now)) {
       return;
     }
@@ -62,7 +64,7 @@ void TouchInput::touch(int kind, int x, int y) {
   if (kind == TOUCH_MOVE) {
     drag_page(x, page_y);
   } else if (kind == TOUCH_UP) {
-    release_page();
+    release_page(x, page_y);
   } else {
     cancel_page(x, page_y);
   }
@@ -132,7 +134,7 @@ void TouchInput::press_page(int x, int y) {
    * screen. */
   finger_.node = view_.node_at(x, y);
   presenter_.highlight(finger_.node);
-  send_event("down", x, y);
+  finger_.captured = send_event("down", x, y);
 }
 
 void TouchInput::drag_page(int x, int y) {
@@ -142,7 +144,17 @@ void TouchInput::drag_page(int x, int y) {
     }
     finger_.is_dragging = true;
     presenter_.remove_highlight();
-    send_event("cancel", x, y);
+    // A script can own the gesture by cancelling touchstart or the first touchmove.
+    // Otherwise native scrolling takes over and the page sees one cancellation.
+    finger_.captured = send_event("move", x, y) || finger_.captured;
+    if (!finger_.captured) {
+      send_event("cancel", x, y);
+    }
+  } else if (finger_.captured) {
+    send_event("move", x, y);
+  }
+  if (finger_.captured) {
+    return;
   }
 
   const float distance = (float)(finger_.last_y - y);
@@ -171,10 +183,17 @@ int TouchInput::pull_beyond_top(float distance) {
   return shell_.page_top() - page_top_before;
 }
 
-void TouchInput::release_page() {
+void TouchInput::release_page(int x, int y) {
   finger_.is_down = false;
   if (finger_.is_dragging) {
-    if (host_.ticks() - finger_.last_moved_at > HOLD_MS) {
+    if (finger_.captured) {
+      send_event("end", x, y);
+      finger_.speed = 0;
+      return;
+    }
+    finger_.glide_at = host_.ticks();
+    finger_.speed = std::clamp(finger_.speed, -3.f, 3.f);
+    if (finger_.glide_at - finger_.last_moved_at > HOLD_MS) {
       finger_.speed = 0;
     }
     return;
@@ -191,26 +210,42 @@ void TouchInput::cancel_page(int x, int y) {
   send_event("cancel", x, y);
 }
 
-void TouchInput::send_event(const char *kind, int x, int y) {
+bool TouchInput::send_event(const char *kind, int x, int y) {
   JSContext *context = script_.context();
   const float zoom = view_.zoom();
-  script_.call("pointerEvent",
-               {JS_NewString(context, kind), JS_NewInt32(context, finger_.node),
-                JS_NewFloat64(context, x / zoom), JS_NewFloat64(context, y / zoom)});
+  return script_
+      .call("pointerEvent", {JS_NewString(context, kind), JS_NewInt32(context, finger_.node),
+                             JS_NewFloat64(context, x / zoom), JS_NewFloat64(context, y / zoom)})
+      .to_bool();
 }
 
-bool TouchInput::glide() {
-  if (finger_.is_down || fabsf(finger_.speed) <= GLIDE_MIN_SPEED) {
-    return false;
+bool TouchInput::scrolling() const {
+  return finger_.is_down ? finger_.is_dragging && !finger_.captured
+                         : fabsf(finger_.speed) > GLIDE_MIN_SPEED;
+}
+
+int TouchInput::glide(unsigned now) {
+  if (finger_.is_down || !scrolling()) {
+    return 1000;
   }
-  const float distance = finger_.speed * GLIDE_STEP_MS;
-  finger_.speed *= GLIDE_FRICTION;
-  if (view_.scroll_by((float)finger_.start_x, (float)finger_.start_y, distance)) {
+  // Integrate the old friction curve against elapsed time. Never replay a long pause as
+  // hundreds of late frames, and keep subpixel movement until it becomes a whole pixel.
+  const unsigned delta = now - finger_.glide_at;
+  if (delta < 16) {
+    return 16 - (int)delta;
+  }
+  finger_.glide_at = now;
+  float decay = powf(GLIDE_FRICTION, (float)std::min(delta, 50u) / GLIDE_STEP_MS);
+  finger_.carry += finger_.speed * GLIDE_STEP_MS * (1 - decay) / (1 - GLIDE_FRICTION);
+  finger_.speed *= decay;
+  const float distance = roundf(finger_.carry);
+  finger_.carry -= distance;
+  if (distance && view_.scroll_by((float)finger_.start_x, (float)finger_.start_y, distance)) {
     presenter_.request_repaint();
-  } else {
-    finger_.speed = 0; // at the end of the page
+  } else if (distance) {
+    stop_glide();
   }
-  return true;
+  return 16;
 }
 
 void TouchInput::page_replaced() {

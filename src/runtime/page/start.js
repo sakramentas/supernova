@@ -22,6 +22,7 @@ import { watchForBlankPage } from './blank-page-notice.js';
 import { offerOtherSearchAtCaptcha } from './captcha-notice.js';
 import { markChanged } from './changes.js';
 import { beginHistory } from './history.js';
+import { installImages } from './images.js';
 import { loadLink } from './links.js';
 import { readImportMap } from './modules.js';
 import { requestDocumentScripts } from './scripts.js';
@@ -41,6 +42,7 @@ const installMembers = standsForMedia => {
   installInterfaces(page.document); // first: the others add to these classes
   installWindow();
   installGeometry();
+  installImages();
   installInteraction();
   installHandlerProperties();
   installMedia(standsForMedia);

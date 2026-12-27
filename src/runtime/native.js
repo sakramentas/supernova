@@ -19,6 +19,8 @@
  * @typedef {object} Native
  *
  * The page's picture. All lengths are pixels of CSS, whatever the zoom.
+ * @property {(words: (string | number)[]) => boolean} patchWords
+ *   Alternating node IDs and words. A rejected batch requires a complete document.
  * @property {(html: string) => void} setDocument
  *   Replaces the document that is shown. It is laid out when the present renderDocument hook
  *   returns, not before.
@@ -38,6 +40,8 @@
  *   [width, height, how far it is scrolled down, height of the document]
  * @property {(y: number) => void} scrollTo
  *   Scrolls the document. Calls the renderDocument hook first.
+ * @property {(url: string) => (number[] | null)} imageInfo
+ *   Decoded width and height, [0, 0] on error, null while pending.
  * @property {(url: string, bytes: ArrayBuffer | null) => void} setImage
  *   Brings a picture that the imageWanted hook has asked for; null when there is none.
  *
@@ -114,7 +118,7 @@
  *   Called all the time. Returns the milliseconds until the next call is due.
  * @property {() => void} renderDocument
  *   Hands over the document with setDocument, if it has changed.
- * @property {(kind: 'down' | 'up' | 'cancel', nodeNumber: number, x: number, y: number) => void}
+ * @property {(kind: 'down' | 'move' | 'end' | 'up' | 'cancel', nodeNumber: number, x: number, y: number) => (boolean | undefined)}
  *   pointerEvent  A finger. A drag that scrolls the page ends with "cancel".
  * @property {(text: string, key: string) => (string | undefined)} textTyped
  *   key is a character, "Backspace", "Enter", "blur" (the keyboard was closed) or "chosen" (text

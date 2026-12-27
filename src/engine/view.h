@@ -25,6 +25,7 @@
 #include "engine/render/page_styles.h"
 #include "engine/render/text_finder.h"
 #include "engine/render/video_places.h"
+#include "engine/render/viewport_layers.h"
 #include "engine/text.h"
 
 class View {
@@ -55,7 +56,10 @@ public:
   bool layout_is_incomplete() const { return layout_is_incomplete_; }
 
   // An answer to `wanted_images`: the file, or no data if it did not come. layout() has to follow.
-  void set_image(const std::string &url, const void *data, unsigned size);
+  const Image *completed_image(const std::string &url) const { return images_.completed(url); }
+  enum class Change { Snapshot, Paint, Layout };
+  Change replace_words(const std::vector<std::pair<int, std::string>> &words);
+  bool set_image(const std::string &url, const void *data, unsigned size);
 
   float document_height() const { return doc_ ? (float)doc_->height() : 0; }
 
@@ -178,6 +182,7 @@ private:
   } middle_;
 
   // Something stays in its place while the page scrolls.
+  ViewportLayers layers_;
   bool has_fixed_elements_ = false;
 
   // What `out` had after the last paint(): the page's line at the top and the number of lines.

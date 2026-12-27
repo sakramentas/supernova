@@ -10,6 +10,8 @@
 
 /* ---- The engine's thread ---- */
 
+int display_pending(void);
+
 /* Lets the engine draw, if the last picture has been taken. Returns 0 if it has not. */
 int display_draw(const EngineApi *engine);
 

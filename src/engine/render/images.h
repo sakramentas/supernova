@@ -13,6 +13,7 @@ struct Image {
   // In the page. The surface may have another size.
   int width = 0;
   int height = 0;
+  bool complete = false;
   int video_node = 0; // not a picture but the place of this <video> or <audio>
 
 private:
@@ -42,6 +43,11 @@ public:
   // that nobody has wanted yet, or another one for the same address. Returns true if there is a
   // new picture to be seen.
   bool add(const std::string &url, const void *data, unsigned size);
+
+  const Image *completed(const std::string &url) const {
+    const auto it = images_.find(url);
+    return it != images_.end() && it->second.complete ? &it->second : nullptr;
+  }
 
   size_t bytes() const { return bytes_; }
 

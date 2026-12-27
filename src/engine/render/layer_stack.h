@@ -17,7 +17,7 @@ public:
   void resize(int width, int lines);
 
   // Begins a strip: `lines` lines from the window's line `first_line` on, white.
-  void begin_strip(int first_line, int lines);
+  void begin_strip(int first_line, int lines, uint32_t clear = 0xffffffff);
 
   // The strip's finished pixels, ARGB, line after line without gaps.
   const uint32_t *strip_pixels() const { return layers_.front().pixels; }

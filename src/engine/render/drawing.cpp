@@ -10,7 +10,9 @@ bool has_rounded_corners(const border_radiuses &radii) {
          radii.bottom_right_x.value() > 0 || radii.bottom_left_x.value() > 0;
 }
 
-void add_rounded_rect(plutovg_path_t *path, const position &box, const border_radiuses &radii) {
+void add_rounded_rect(plutovg_path_t *path, const position &box, const border_radiuses &requested) {
+  border_radiuses radii = requested;
+  radii.fix_values(box.width, box.height);
   // The control points of a cubic curve that follows a quarter of an ellipse, as a part of its
   // radius.
   const float k = .5522848f;

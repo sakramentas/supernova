@@ -58,6 +58,7 @@ bool ImageStore::add(const std::string &url, const void *data, unsigned size) {
 }
 
 void ImageStore::keep(Image &image, DecodedImage decoded, size_t address_size) {
+  image.complete = true;
   image.bytes = address_size; // a "data:" address may be long
   if (decoded.surface) {
     image.width = decoded.width;

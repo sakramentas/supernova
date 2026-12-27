@@ -72,6 +72,30 @@ JSValue take_host_string(JSContext *context, char *text) {
 
 /* ---- the document and its picture ---- */
 
+NATIVE_FUNCTION(patch_words) {
+  Engine &engine = engine_of(context);
+  int64_t count = 0;
+  if (engine.page.has_new_html || JS_GetLength(context, arguments[0], &count) < 0 || count < 2 ||
+      count > 256 || (count % 2)) {
+    return JS_FALSE;
+  }
+  std::vector<std::pair<int, std::string>> words;
+  for (uint32_t i = 0; i < count; i += 2) {
+    const JsValue id(context, JS_GetPropertyUint32(context, arguments[0], i));
+    const JsValue value(context, JS_GetPropertyUint32(context, arguments[0], i + 1));
+    const JsString word(context, value.get());
+    words.emplace_back(id.to_int(), std::string(word.c_str(), word.size()));
+  }
+  const auto change = engine.view.replace_words(words);
+  if (change == View::Change::Snapshot) {
+    return JS_FALSE;
+  }
+  engine.page.needs_reflow |= change == View::Change::Layout;
+  engine.presenter.request_repaint();
+  ++engine.page.word_commits;
+  return JS_TRUE;
+}
+
 NATIVE_FUNCTION(set_document) {
   const JsString html(context, arguments[0]);
   engine_of(context).document.set_html(html.c_str(), html.size());
@@ -111,6 +135,12 @@ NATIVE_FUNCTION(show_style_sheets) {
 NATIVE_FUNCTION(lower_css) {
   const JsString css(context, arguments[0]);
   return new_string(context, modern(css.c_str(), css.size()));
+}
+
+NATIVE_FUNCTION(image_info) {
+  const JsString url(context, arguments[0]);
+  const Image *image = engine_of(context).view.completed_image(url.c_str());
+  return image ? new_number_array(context, {(float)image->width, (float)image->height}) : JS_NULL;
 }
 
 NATIVE_FUNCTION(set_image) {
@@ -399,6 +429,7 @@ const NativeFunction NATIVE_FUNCTIONS[] = {
 
     /* setDocument(html): the whole document as it is now; the answer to the hook renderDocument */
     {"setDocument", set_document, 1},
+    {"patchWords", patch_words, 1},
     /* addStyleSheet(css) → number: keeps a style sheet outside of the scripts' memory */
     {"addStyleSheet", add_style_sheet, 1},
     /* dropStyleSheet(number): it is not needed any more */
@@ -408,6 +439,7 @@ const NativeFunction NATIVE_FUNCTIONS[] = {
     /* lowerCss(css) → css: rewrites modern CSS into what the layout library understands */
     {"lowerCss", lower_css, 1},
     /* setImage(url, bytes): the answer to the hook imageWanted; no bytes: there is no such image */
+    {"imageInfo", image_info, 1},
     {"setImage", set_image, 2},
     /* elementBox(node) → [x, y, width, height] in the viewport, or null if it is not shown. Lays
      * the page out first if it has changed */

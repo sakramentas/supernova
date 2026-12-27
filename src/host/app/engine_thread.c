@@ -290,8 +290,18 @@ static DWORD run_engine(void *unused) {
   if (!engine) {
     return 1;
   }
+  DWORD last_tick = GetTickCount();
   for (;;) {
     DWORD began_at = GetTickCount();
+    // A single committed frame belongs to Qt until app_draw takes it. Park the producer
+    // instead of rendering unseen frames. A touch down or resize can still preempt the wait.
+    if (is_visible && display_pending() && began_at - last_tick < 34 &&
+        known_place_changes == place_changes &&
+        !__atomic_load_n(&waiting_finger, __ATOMIC_ACQUIRE)) {
+      signal_wait(&wake_up, SLEEP_UNTIL_TAKEN);
+      continue;
+    }
+    last_tick = began_at;
     round_began_at = began_at;
     current_work = L"a new place on the screen";
     is_working = 1;
