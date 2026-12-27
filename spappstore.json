@@ -5,13 +5,13 @@
     {
       "id": "0x000000E3",
       "name": "Supernova",
-      "version": "0.7.3",
-      "versionCode": 11,
+      "version": "0.7.4",
+      "versionCode": 12,
       "summary": "A modern web browser. Turns your favorite sites into apps with their own icon and sign-in. Plays mp4 and m3u8. Experimental: tested on IHU 3.2, please try 3.0 and 3.1. Use it only while parked.",
       "author": "The Supernova contributors",
-      "url": "https://raw.githubusercontent.com/sakramentas/supernova/store/packages/0x000000E3-0.7.3.zip",
-      "size": 6193746,
-      "sha256": "f9943b167651bae2584a7c22ebfc18bfc6ca8dc29eb81aec633a03ca716d746f",
+      "url": "https://raw.githubusercontent.com/sakramentas/supernova/store/packages/0x000000E3-0.7.4.zip",
+      "size": 6201218,
+      "sha256": "174c98b688afb64d7739796995ea2726d77ceb2093c3b2efcd41cca96262d4ec",
       "ihu": [
         "3.0",
         "3.1",
@@ -19,11 +19,11 @@
       ],
       "versions": [
         {
-          "version": "0.7.2",
-          "versionCode": 10,
-          "url": "https://raw.githubusercontent.com/sakramentas/supernova/store/packages/0x000000E3-0.7.2.zip",
-          "size": 6193588,
-          "sha256": "a20a4e9afd8e4f5ee56ea91a60de3102adb84ce31a75a44590e999013c79bb1f",
+          "version": "0.7.3",
+          "versionCode": 11,
+          "url": "https://raw.githubusercontent.com/sakramentas/supernova/store/packages/0x000000E3-0.7.3.zip",
+          "size": 6193746,
+          "sha256": "f9943b167651bae2584a7c22ebfc18bfc6ca8dc29eb81aec633a03ca716d746f",
           "ihu": [
             "3.0",
             "3.1",
@@ -31,11 +31,11 @@
           ]
         },
         {
-          "version": "0.7.1",
-          "versionCode": 9,
-          "url": "https://raw.githubusercontent.com/sakramentas/supernova/store/packages/0x000000E3-0.7.1.zip",
-          "size": 6042307,
-          "sha256": "bf5d0aad4f4104ae6944b347abb67766a555bf1fe217c56f565e58062f77e74c",
+          "version": "0.7.2",
+          "versionCode": 10,
+          "url": "https://raw.githubusercontent.com/sakramentas/supernova/store/packages/0x000000E3-0.7.2.zip",
+          "size": 6193588,
+          "sha256": "a20a4e9afd8e4f5ee56ea91a60de3102adb84ce31a75a44590e999013c79bb1f",
           "ihu": [
             "3.0",
             "3.1",
