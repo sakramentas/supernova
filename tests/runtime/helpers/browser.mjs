@@ -95,11 +95,11 @@ const typeOf = path => {
 /**
  * Serves a small site and opens its page.
  * @param {string} html  The page. It tells what it sees with console.log.
- * @param {{ steps?: string[], env?: Record<string,string>, files?: Record<string, string | Function> }} [options]
+ * @param {{ steps?: string[], env?: Record<string,string>, files?: Record<string, string | Function>, asSiteApp?: boolean }} [options]
  *   files: what else the site has, by path; a function gets the request and returns the contents.
- *   "/slow" answers after three seconds.
+ *   "/slow" answers after three seconds. asSiteApp: in the app of this site, not in the browser.
  */
-export const visit = async (html, { steps = [], files = {}, env = {} } = {}) => {
+export const visit = async (html, { steps = [], files = {}, env = {}, asSiteApp } = {}) => {
   const contents = { '/': html, ...files };
   const server = http.createServer((request, response) => {
     if (request.url === '/slow') {
@@ -113,7 +113,9 @@ export const visit = async (html, { steps = [], files = {}, env = {} } = {}) => 
   });
   await new Promise(done => server.listen(0, '127.0.0.1', done));
   try {
-    return await browse(`http://127.0.0.1:${server.address().port}/`, steps, {}, env);
+    const address = `http://127.0.0.1:${server.address().port}/`;
+    const more = asSiteApp ? { SUPERNOVA_SITE_APP: `Site|${address}` } : {};
+    return await browse(address, steps, {}, { ...env, ...more });
   } finally {
     server.closeAllConnections();
     server.close();

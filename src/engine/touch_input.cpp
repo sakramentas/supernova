@@ -19,6 +19,10 @@ constexpr float SPEED_SMOOTHING = .6f;
 /* Pulled down so far beyond its beginning, the page of a site app shows the hidden toolbar. */
 constexpr float PULL_FOR_TOOLBAR = 60;
 
+/* A map or a game keeps the finger for itself. A pull that starts so close to the upper edge shows
+ * the toolbar all the same: else there would be no way out of such a page. */
+constexpr int EDGE_FOR_TOOLBAR = 32;
+
 /* Gliding: the time that one step stands for, what is left of the speed after it, and the speed in
  * pixels per millisecond at which it ends. */
 constexpr float GLIDE_STEP_MS = 20;
@@ -154,6 +158,10 @@ void TouchInput::drag_page(int x, int y) {
     send_event("move", x, y);
   }
   if (finger_.captured) {
+    if (finger_.start_y < EDGE_FOR_TOOLBAR && y > finger_.last_y) {
+      y -= pull_beyond_top((float)(y - finger_.last_y));
+    }
+    finger_.last_y = y;
     return;
   }
 
