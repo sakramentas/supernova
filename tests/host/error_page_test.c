@@ -59,4 +59,18 @@ void test_error_page(void) {
   memset(url + 18, 'a', sizeof url - 19);
   write_page(url, STEP_NAME, -11001);
   expect_on_page("tried 2: 10060</p>");
+
+  test_case("the page after a failure says what happened, where, and that one may try again");
+  unsigned length = error_page_write_failure(ENGINE_NO_MEMORY, "https://a.example/<b>",
+                                             "0.0.0 | out of memory", page);
+  expect_int(length, (long long)strlen(page));
+  fake_unit_put("\\HDD3\\failure-page.html", page, length);
+  expect_on_page("https://a.example/b>");
+  expect_on_page("more memory");
+  expect_on_page("round arrow");
+  expect_on_page("0.0.0 | out of memory</p>");
+
+  test_case("a page of our own has no address that means something to a person");
+  error_page_write_failure(ENGINE_ERROR, "app://local/home.html", "", page);
+  expect(!strstr(page, "app://"));
 }

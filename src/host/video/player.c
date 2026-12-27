@@ -5,6 +5,8 @@
 #include "host/app/services.h"
 #include "host/audio.h"
 #include "host/host.h"
+#include "host/system/fault_guard.h"
+#include "host/system/run_log.h"
 #include "host/util/queue.h"
 #include "host/util/signal.h"
 #include "host/util/stack.h"
@@ -31,8 +33,9 @@ typedef struct Order {
   char *headers;
 } Order;
 
-static const MediaApi *volatile api; /* 0 until the player is ready */
-static volatile int is_started;
+static const MediaApi *volatile api; /* 0 until the player is ready, and after it has failed */
+static volatile int is_started;      /* a video has been opened once */
+static volatile int thread_runs;     /* the thread clears it as its last act, when it has failed */
 static volatile int is_visible;
 static volatile int neon_is_on_trial; /* its note says that it is being tried (first_try.h) */
 
@@ -88,10 +91,67 @@ int player_is_showing_video(void) {
   return api && state->playing && state->has_video;
 }
 
+/* ---- The end of the player ----
+ *
+ * A video may bring the player down. Then only its thread ends, the page is told that the video
+ * cannot be played, and the next video starts the player anew. */
+
+/* What the player has open, for instance one stream for the pictures and one for the sound. */
+enum { MAX_OPEN_STREAMS = 16 };
+
+static void *open_streams[MAX_OPEN_STREAMS];
+
+/* Changes one entry: from 0 to a stream when it is opened, and the other way round. */
+static void replace_open_stream(void *old_stream, void *new_stream) {
+  for (int i = 0; i < MAX_OPEN_STREAMS; i++) {
+    if (open_streams[i] == old_stream) {
+      open_streams[i] = new_stream;
+      return;
+    }
+  }
+}
+
+static _Noreturn void end_thread(void) {
+  api = 0; /* first, so that the GUI thread takes no more pictures */
+  MediaState last = *latest_state();
+  last.playing = 0;
+  last.waiting = 0;
+  last.error = MEDIA_ERROR_DECODE;
+  states[(states_written + 1) % STATES] = last;
+  __atomic_add_fetch(&states_written, 1, __ATOMIC_RELEASE);
+
+  for (int i = 0; i < MAX_OPEN_STREAMS; i++) {
+    video_stream_close(open_streams[i]);
+    open_streams[i] = 0;
+  }
+  audio_run(0);
+  neon_is_on_trial = 0; /* the note stays: if it was tried just now, it is not tried again */
+  fault_guard_leave();
+  __atomic_store_n(&thread_runs, 0, __ATOMIC_RELEASE);
+  host_thread_end();
+}
+
+static void abort_player(int reason) {
+  run_log_note_trouble(L"the player has ended: ",
+                       reason == ABORT_NO_MEMORY ? L"out of memory" : L"it gave up");
+  end_thread();
+}
+
+static void player_fault(DWORD code, DWORD at) {
+  wchar_t text[60];
+  wsprintfW(text, L"fault 0x%08x at 0x%08x", code, at);
+  run_log_note_trouble(L"the player has ended: ", text);
+  end_thread();
+}
+
 /* ---- What the player needs from the host ---- */
 
 static void *stream_open(const char *url, const char *headers, long long from, long long end) {
-  return video_stream_open(url, headers, from, end);
+  void *stream = video_stream_open(url, headers, from, end);
+  if (stream) {
+    replace_open_stream(0, stream);
+  }
+  return stream;
 }
 
 static int stream_available(void *stream, int *status, const char **headers) {
@@ -108,6 +168,9 @@ static int stream_read(void *stream, void *to, int bytes, int wait_ms) {
 }
 
 static void stream_close(void *stream) {
+  if (stream) {
+    replace_open_stream(stream, 0);
+  }
   video_stream_close(stream);
 }
 
@@ -122,7 +185,7 @@ static const MediaHost media_host = {
     .ticks = service_ticks,
     .utc = service_utc,
     .random = service_random,
-    .abort = host_abort,
+    .abort = abort_player,
     .stream_open = stream_open,
     .stream_available = stream_available,
     .stream_finished = stream_finished,
@@ -228,10 +291,15 @@ static void log_state(const MediaState *state, DWORD *logged_at) {
 static DWORD run_player(void *unused) {
   (void)unused;
   stack_grow(STACK_TO_GROW);
+  fault_guard_protect(STACK_SIZE, player_fault);
   const MediaApi *(*media_init)(const MediaHost *);
   *(void **)&media_init = embedded_player_entry();
   DWORD start = GetTickCount();
   const MediaApi *player = media_init(&media_host);
+  if (!player) {
+    ihu_log(L"[video] the player does not start again");
+    end_thread();
+  }
   FirstTry neon = try_neon();
   player->start(neon != TRY_NOT_ALLOWED);
   __atomic_store_n(&api, player, __ATOMIC_RELEASE);
@@ -262,12 +330,16 @@ static DWORD run_player(void *unused) {
 /* ---- The other threads ---- */
 
 void player_order(int command, int value, const char *url, const char *headers, int serial) {
-  if (!embedded_player_entry() || (!is_started && command != PLAYER_OPEN)) {
+  int runs = __atomic_load_n(&thread_runs, __ATOMIC_ACQUIRE);
+  if (!embedded_player_entry() || (!runs && command != PLAYER_OPEN)) {
     return;
   }
-  if (!is_started) {
+  if (!runs) {
     is_started = 1;
-    signal_init(&wake_up);
+    thread_runs = 1;
+    if (!wake_up.event) {
+      signal_init(&wake_up);
+    }
     host_thread_start_with_stack(run_player, 0, STACK_SIZE);
   }
   Order *order = order_new(command, value, url, headers, serial);

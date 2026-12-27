@@ -4,6 +4,17 @@ All notable changes, newest first. The format follows [Keep a Changelog](https:/
 
 ## [Unreleased]
 
+### Fixed
+
+- **A heavy page could end the whole app, and the unit's button then left a black screen** until the car had slept. A log from a car has shown the reason: the engine stopped at 64 MB of memory, although the unit had more than 1400 MB free, and the program ended while its tile was open. The unit does not notice that; it goes on asking an app that is gone.
+  - The engine may take 256 MB now.
+  - If a page still brings the engine down, by its size or by a mistake of ours, only the engine starts anew. The app goes on answering the unit, and the page says what has happened. The same goes for the media player.
+  - The app does not end itself any more while it is on the screen, even if the unit takes long to answer.
+
+### Changed
+
+- The logs of site apps have names of their own on the USB stick, such as `Supernova-F0.log`. Before, the app that was open last wrote over the others.
+
 ## [0.7.0] – 2026-12-27
 
 *Simulator only.*

@@ -14,7 +14,7 @@ $(BUILD)/media/%.o: src/media/%.cpp $(wildcard src/media/*.h) src/abi/media_api.
 	$(CXX) $(OPTFLAGS) -Isrc -I$(DEPS)/ffmpeg -I$(FFMPEG_DIR) -std=c++17 $(WARNINGS) -c $< -o $@
 
 # On the device the player is a second program of the same kind, behind the engine.
-$(BUILD)/media.elf: $(MEDIA_OBJ) $(BUILD)/platform/syscalls.o $(BUILD)/media-$(IMAGE_BASE).base
+$(BUILD)/media.elf: $(MEDIA_OBJ) $(PLATFORM_OBJ) $(BUILD)/media-$(IMAGE_BASE).base
 	$(CXX) $(DEVICE_LDFLAGS) -o $@ $(filter %.o,$^) $(FFMPEG_LIB)
 
 # ---- the tests: the player on a simulated host, see tests/media/main.cpp ----

@@ -375,7 +375,7 @@ void Engine::go_back() {
 }
 
 void Engine::open_home() {
-  if (page.url == navigation.home()) {
+  if (page.url == navigation.home() && !page.is_error_page) {
     return;
   }
   /* The home page has several tabs. From another one it is only a step inside the page. */
@@ -395,7 +395,7 @@ void Engine::open_typed_address(const std::string &text) {
 /* A place inside the page that is open needs no new page. Returns false if the address is that of
  * another page. */
 bool Engine::open_fragment(const std::string &url) {
-  if (!script.is_running() || page.url.empty()) {
+  if (!script.is_running() || page.url.empty() || page.is_error_page) {
     return false;
   }
   JSContext *context = script.context();

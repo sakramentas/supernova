@@ -10,7 +10,8 @@ source while it is loaded rather than keep a copy:
   damages registers when it is stopped that way,
 - the right place to go on after a system call. Unicorn sometimes says that the program counter is
   still before the call, and the lines before the call would run twice,
-- optionally a slower clock, see SIM_SLOW in simulate.py.
+- optionally a slower clock, see SIM_SLOW in simulate.py,
+- threads that end themselves, and faults of the program that it handles itself (threads.py).
 
 If the original changes in one of these places, loading stops with a message.
 """
@@ -79,6 +80,21 @@ def _change_tile(source: str) -> str:
         "lambda uc, at, *_: (stopped.append(at), uc.emu_stop())",
     )
     source = _replace_once(source, "S.cover(u)\n", "S.cover(u)\n        stopped = []\n")
+    source = _replace_once(
+        source,
+        "except S.UcError as e: self.error = ",
+        "except S.UcError as e: self.error = self.error if self.handled(u) else ",
+    )
+    source = _replace_once(
+        source,
+        "pc = u.reg_read(A.UC_ARM_REG_R12)",
+        "pc = end if name == 'ExitThread' else u.reg_read(A.UC_ARM_REG_R12)",
+    )
+    source = _replace_once(
+        source,
+        "Thread(target=go, daemon=True)",
+        "Thread(target=go, daemon=True, name=f'stack {stack}')",
+    )
     source = _replace_once(
         source,
         "pc = u.reg_read(A.UC_ARM_REG_PC)\n                    if in_stub(pc)",

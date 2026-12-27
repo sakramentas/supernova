@@ -3,7 +3,9 @@
 
 #include "host/util/coredll.h"
 
-enum { SCARCE_MB = 4 };
+/* So much stays free for the unit's own programs: a part of all memory, but never more than this.
+ */
+enum { RESERVED_PART = 16, LARGEST_RESERVE_MB = 48 };
 
 /* MEMORYSTATUS of Windows CE */
 typedef struct UnitMemory {
@@ -31,5 +33,9 @@ MemoryStatus memory_status(void) {
 
 int memory_is_scarce(void) {
   MemoryStatus memory = memory_status();
-  return memory.total && memory.free < SCARCE_MB;
+  unsigned reserve = memory.total / RESERVED_PART;
+  if (reserve > LARGEST_RESERVE_MB) {
+    reserve = LARGEST_RESERVE_MB;
+  }
+  return memory.total && memory.free < reserve;
 }

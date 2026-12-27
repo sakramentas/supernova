@@ -20,5 +20,5 @@ void set_basic_functions(Host *host) {
   host->ticks = desktop_ticks;
   host->utc = desktop_utc;
   host->random = desktop_random;
-  host->abort = [] { exit(3); };
+  host->abort = [](int) { exit(3); };
 }

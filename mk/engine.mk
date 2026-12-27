@@ -49,7 +49,9 @@ $(BUILD)/supernova: $(ENGINE_OBJ) $(DESKTOP_OBJ) $(LIB_OBJ) $(patsubst src/%.cpp
 IMAGE_BASE ?= 0x400000
 DEVICE_LDFLAGS = -static -Wl,--image-base=$(IMAGE_BASE) -Wl,--gc-sections -Wl,-z,max-page-size=0x1000 -Wl,-e,engine_entry
 
-$(BUILD)/platform/%.o: src/platform/%.c $(wildcard src/abi/*.h)
+PLATFORM_OBJ := $(patsubst src/%.c,$(BUILD)/%.o,$(wildcard src/platform/*.c))
+
+$(BUILD)/platform/%.o: src/platform/%.c $(wildcard src/abi/*.h src/platform/*.h)
 	@mkdir -p $(@D)
 	$(CC) $(OPTFLAGS) $(DEFINES) $(INCLUDES) $(WARNINGS) -c $< -o $@
 
@@ -58,5 +60,5 @@ $(BUILD)/%.base:
 	@mkdir -p $(@D) && rm -f $(BUILD)/$(word 1,$(subst -, ,$*))-*.base
 	@touch $@
 
-$(BUILD)/engine.elf: $(ENGINE_OBJ) $(BUILD)/platform/syscalls.o $(LIB_OBJ) $(BUILD)/engine-$(IMAGE_BASE).base
+$(BUILD)/engine.elf: $(ENGINE_OBJ) $(PLATFORM_OBJ) $(LIB_OBJ) $(BUILD)/engine-$(IMAGE_BASE).base
 	$(CXX) $(DEVICE_LDFLAGS) -o $@ $(filter %.o,$^)

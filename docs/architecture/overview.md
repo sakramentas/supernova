@@ -75,7 +75,7 @@ Video is apart: its player has a thread of its own, and the graphics chip puts t
 
 ## What protects the unit
 
-The app is a guest in the car. The protections are described in [SECURITY.md](../../SECURITY.md) and [the head unit](head-unit.md); in short: limits for memory and time of a page, a place at the very end of the processor's queue, [a watchdog](head-unit.md#the-watchdog) that ends the program before a hanging one can block the unit's screen, no access from pages to anything but the web, a note on the disk before each risky first try so that a crash is not repeated, and no service that starts with the car.
+The app is a guest in the car. The protections are described in [SECURITY.md](../../SECURITY.md) and [the head unit](head-unit.md); in short: limits for memory and time of a page, a place at the very end of the processor's queue, an engine that [fails alone](head-unit.md#when-the-engine-fails), so that the app never leaves the unit without an answer, no access from pages to anything but the web, a note on the disk before each risky first try so that a crash is not repeated, and no service that starts with the car.
 
 ## Sizes to keep in mind
 

@@ -37,7 +37,7 @@ void files_data_path(wchar_t path[PATH_CAPACITY], const wchar_t *name) {
 }
 
 void files_copy(const wchar_t *from, const wchar_t *to) {
-  /* On the stack, because host_abort copies the log and may be called on any thread. */
+  /* On the stack, because any thread may call this. */
   BYTE buffer[2048];
   DWORD bytes = 0;
   DWORD written = 0;

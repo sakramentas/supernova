@@ -24,7 +24,7 @@ HOST_TESTED := \
 HOST_TESTS := $(wildcard tests/host/*.c)
 HOST_TEST_CFLAGS := -std=gnu11 -g -O1 -Wall -Wextra -fshort-wchar -fsanitize=address,undefined \
   -fno-sanitize-recover=undefined -Itests/host -Isrc
-HOST_TEST_HEADERS := $(shell find src/host src/abi tests/host -name '*.h')
+HOST_TEST_HEADERS := $(shell find src/host src/abi src/platform tests/host -name '*.h')
 UNIT_FOR_TESTS := build/tests/unit
 
 test-host: build/tests/host ## Parts of the host that can run on this computer
@@ -33,7 +33,7 @@ test-host: build/tests/host ## Parts of the host that can run on this computer
 	build/tests/host $(UNIT_FOR_TESTS)
 	python3 -m zipfile -t $(UNIT_FOR_TESTS)/HDD3/homebrew/Supernova/0x000000F0.zip
 
-build/tests/host: $(HOST_TESTED:%=build/tests/obj/src/host/%.o) $(HOST_TESTS:%.c=build/tests/obj/%.o)
+build/tests/host: $(HOST_TESTED:%=build/tests/obj/src/host/%.o) build/tests/obj/src/platform/pages.o $(HOST_TESTS:%.c=build/tests/obj/%.o)
 	clang $(HOST_TEST_CFLAGS) -o $@ $^
 
 build/tests/obj/%.o: %.c $(HOST_TEST_HEADERS)

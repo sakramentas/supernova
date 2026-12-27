@@ -147,7 +147,7 @@ MediaHost SimulatedHost::make_host_table() {
   host.ticks = [] { return (unsigned)(instance().now_us_ / 1000); };
   host.utc = [](long long *ms) { *ms = 1700000000000ll + instance().now_us_ / 1000; };
   host.random = [](void *to, unsigned bytes) { memset(to, 7, bytes); };
-  host.abort = [] { abort(); };
+  host.abort = [](int) { abort(); };
 
   host.stream_open = [](const char *url, const char *headers, long long from,
                         long long end) -> void * {

@@ -10,7 +10,7 @@ typedef struct Signal {
   HANDLE event; /* 0 before signal_init, or when the unit has no events */
 } Signal;
 
-/* Call it once, before the thread that waits is started. */
+/* Call it once, before the first thread that waits is started. */
 void signal_init(Signal *signal);
 
 /* Any thread. Wakes the waiting thread, or lets its next signal_wait return at once. */

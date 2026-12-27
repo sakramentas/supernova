@@ -15,6 +15,12 @@
 extern "C" {
 #endif
 
+/* EngineHost.abort and MediaHost.abort */
+enum {
+  ABORT_ERROR = 1,
+  ABORT_NO_MEMORY, /* it wanted more memory than there is */
+};
+
 /* What the player needs from the host. */
 typedef struct MediaHost {
   /* The first seven are the same as in EngineHost: src/platform/syscalls.c serves both programs. */
@@ -24,7 +30,7 @@ typedef struct MediaHost {
   unsigned (*ticks)(void);
   void (*utc)(long long *ms_since_1970);
   void (*random)(void *to, unsigned bytes);
-  void (*abort)(void);
+  void (*abort)(int reason);
 
   /* Network. stream_open only places an order for the bytes from..end (end is the first byte
    * that is not wanted; -1 means everything; 0 and -1 together send no Range header). Bytes are

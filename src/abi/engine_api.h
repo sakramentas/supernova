@@ -30,8 +30,9 @@ typedef struct EngineHost {
   unsigned (*ticks)(void);
   void (*utc)(long long *ms_since_1970);
   void (*random)(void *to, unsigned bytes);
-  /* Ends the program after an unrecoverable error. */
-  void (*abort)(void);
+  /* The program cannot go on. reason is one of ABORT_... This does not come back: the thread ends,
+   * and the host may start the program anew. */
+  void (*abort)(int reason);
 
   /* Files of the app or of its data folder. read_file returns 0 when there is no such file. */
   void *(*read_file)(const char *name, unsigned *size);

@@ -39,7 +39,7 @@ An app is a folder on one of the unit's drives, named after its number, for exam
 
 Never write to `app`, and never expect that something in `data` is there. `host_program_dir`, `host_read_data` and `host_write_data` in `host.h` know both places. The same program serves many apps, one for each site app; `host_package_id` tells which one it is.
 
-A USB stick appears as a folder `\UH` with a number behind it. While the program runs it copies its logs there, because in a car there is no other way to see them: `Supernova.log` is this run and `Supernova-before.log` the one before (`system/run_log.h`).
+A USB stick appears as a folder `\UH` with a number behind it. While the program runs it copies its logs there, because in a car there is no other way to see them: `Supernova.log` is this run and `Supernova-before.log` the one before (`system/run_log.h`). The app of a site has its number in the names, as in `Supernova-F0.log`.
 
 ## From the tap on the tile to the first picture
 
@@ -140,19 +140,37 @@ The engine is at the very end, behind everything else in the unit, and there is 
 
 When a tile opens, closes or moves, the HMI asks the app and waits for its answer. If the GUI thread of an app hangs, that answer never comes, and the middle of the unit's screen stays black.
 
-So `system/watchdog.c` counts the turns of the event loop. After 2 seconds without one it writes a note into `data\trouble.log`: when, and what the program was asking of the unit at that moment (`WatchedStep`). After 8 seconds it ends the program at once, without good manners. For the unit an app that has gone is no problem, and the person opens it again.
+So `system/watchdog.c` counts the turns of the event loop. After 2 seconds without one it writes a note into `data\trouble.log`: when, and what the program was asking of the unit at that moment (`WatchedStep`). It does not end the program as long as the tile is on the screen; the next section says why. Only when nobody sees the tile and the thread has been silent for a minute, the program ends.
 
 The engine cannot make the GUI thread hang, because nobody waits for it. But it has limits, too, so that a page cannot keep the processor to itself for ever:
 
 - **Scripts** may run for 20 seconds without a pause. After a page has reached that limit once, it gets 5 seconds, and then its scripts are stopped and a dialog says so. A layout counts in the same way.
 - **A finger** on Back, Home or Reload that has waited for 0.4 seconds breaks off whatever the page is doing.
-- **Hidden, the page rests.** After every piece of work it sleeps four times as long as the work took, and it is not painted. If it is hidden and still busy after 40 seconds, the program ends.
+- **Hidden, the page rests.** After every piece of work it sleeps four times as long as the work took, and it is not painted. If it is hidden and still busy after 40 seconds, the engine starts anew and the page is gone.
+
+## When the engine fails
+
+**While our tile is open, the program must not end, whatever happens.** The HMI does not notice that the app behind an open tile is gone. When somebody presses the button below the screen, it asks the app as always and waits for an answer. Nobody is there to give one, so the middle of the screen stays black until the car has slept (**car**: Supernova 0.7.0, whose engine ended the program when a page needed too much memory). It is like a telephone call: the unit does not hang up by itself, so somebody has to stay on the line.
+
+The engine and the media player work with whatever the internet brings, and they may fail: a page wants more memory than there is, or it meets a mistake in our code. Then only their own thread ends:
+
+1. The engine says so itself (`EngineHost.abort`), or Windows CE reports a fault of its thread (`system/fault_guard.c`; **not yet in a car**), or it is hidden and does not come to an end.
+2. The thread writes a note into `trouble.log`, leaves the reason behind for the next one and ends.
+3. The GUI thread, which has gone on answering the unit all the time, sees that and starts a new thread. That clears up what the old one has left, brings the engine's memory back to where it was at the start ([linux-on-ce.md](linux-on-ce.md#starting-anew)) and opens a page that explains it, in the place of the page that failed.
+
+An engine that fails three times in a row right after its start rests until somebody opens the tile the next time. If the player fails, the page is told that the video does not play, and the next video starts it anew.
+
+So `host_end_now` in `host.h` has one caller, the watchdog. Please do not add another.
 
 ## Memory
 
 The manifest of the package names 20480 KB as the memory of the app (`MemoryKB` in `tools/build/package.py`). Our code does not know what the unit does with this number.
 
-The program has limits of its own, so that a heavy page gets an error and does not use up the unit's memory: 32 MB for the scripts of a page, 24 MB for decoded pictures, 8 MB for the text of its style sheets, 4 MB for answers that are kept for later. When the whole unit has less than 4 MB left (`system/memory_status.h`), large pieces are refused. Everything that allocates must be ready for a 0. The lines `[web] ms:` in the log say how much the unit has left.
+A unit with IHU 3.2 has 2076 MB, of which 1415 MB were free while Supernova was open (**car**).
+
+The program has limits of its own, so that a heavy page gets an error and does not use up the unit's memory: 32 MB for the scripts of a page, 24 MB for decoded pictures, 8 MB for the text of its style sheets, 4 MB for answers that are kept for later. The engine may take 256 MB in all (`platform/pages.h`). When the whole unit has less than a sixteenth of its memory or 48 MB left (`system/memory_status.h`), large pieces are refused. Everything that allocates must be ready for a 0; if the engine is not, it [starts anew](#when-the-engine-fails). The lines `[web] ms:` in the log say how much the unit has left.
+
+The desktop program has the memory of a PC and none of these ends, so it does not tell whether a page fits into a car. The scenarios `large-page` and `engine-fault` of the simulator do.
 
 ## Drives are slow
 

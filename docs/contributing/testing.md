@@ -72,7 +72,9 @@ deps/venv/bin/python tools/simulator/scenarios.py install update  # only these
 | `install`, `install-refused`, `install-disk-full` | a site becomes an app, and what may go wrong with that |
 | `update` | a site app from an older version gets the new one and keeps its data |
 | `busy-page` | a page that never rests: the button of the unit still works, and so does Home |
-| `silent-unit` | the unit never answers: the program notes it and ends |
+| `large-page` | a page needs more memory than there is: only the page is lost, and the button of the unit works |
+| `engine-fault`, `player-fault` | a mistake in the engine or in the player: it starts anew, and the app stays |
+| `slow-unit` | the unit takes 12 seconds for an answer: the program waits, notes it and goes on |
 | `no-network-rules` | a unit with another firewall |
 
 `CPU=a9` before the command takes the processor of an IHU 3.0, which is older than that of the 3.2 and lacks some instructions. Run at least `start`, `site`, `video` and `install` with it before a release.
@@ -85,7 +87,9 @@ The unit can be made to misbehave. Use this when you change the network, the ins
 
 | To see what happens when... | set |
 |---|---|
-| the unit does not answer a request of the GUI thread any more | `UNIT=silent` |
+| the unit does not answer a request of the GUI thread any more, or late | `UNIT=silent`, `slow` |
+| there is little memory | `UNIT=small` |
+| there is a mistake in the engine or in the player | `ENGINE_FAULT_AT=8,20`, `PLAYER_FAULT_AT=8` |
 | the network's rules or libraries differ | `UNIT=no-id`, `bad-id`, `no-rules`, `deaf`, `late`, `no-winsock`, `old-winsock` |
 | the installer refuses, hangs or forgets something | `INSTALL=refuse`, `refuse-full`, `silent`, `back`, `hang`, `no-pictures` |
 | the car starts to drive | `DRIVE_AT=8:1,12:0` |
